@@ -18,6 +18,9 @@
 
 flag="${KLOXO_PATH}/etc/flag"
 
+# an IP added to / removed from the server: Postfix rotation and SPF records follow
+[ -d /etc/postfix/kloxo ] && sh /script/mail-ips --nolog=yes >/dev/null 2>&1
+
 if [ ! -f "${flag}/no-auto-update-php.flg" ] ; then
 	sh /script/phpm-updater
 	sh /script/restart-php-fpm >/dev/null 2>&1

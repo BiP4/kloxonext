@@ -6566,6 +6566,10 @@ function setInstallMailserver($nolog = null)
 	if (is_dir("/etc/opendkim") && is_dir("/etc/postfix/kloxo")) {
 		log_cleanup("- DKIM keys of the domains (sh /script/fixdomainkey)", $nolog);
 		exec("sh /script/fixdomainkey --nolog=yes >/dev/null 2>&1");
+
+		// mail from every public IP of the server, SPF records listing them (sh /script/mail-ips)
+		log_cleanup("- Outgoing IPs and SPF records (sh /script/mail-ips)", $nolog);
+		exec("sh /script/mail-ips --nolog=yes >/dev/null 2>&1");
 	}
 }
 

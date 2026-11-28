@@ -42,6 +42,10 @@ class ServerMail extends lxdb
 
 	static $__desc_send_limit = array("", "",  "send_limit");
 
+	// KloxoNext - Postfix sends from every public IP of the server (KnMail::applyOutgoing)
+	static $__desc_kn_out_ips_f = array("", "",  "mail_outgoing_ips");
+	static $__desc_kn_out_exclude = array("t", "",  "mail_outgoing_exclude");
+
 	static $__desc_max_size = array("", "",  "max_mail_attachment_size");
 //	static $__desc_additional_smtp_port = array("", "",  "additional_smtp_port");
 	static $__desc_virus_scan_flag = array("f", "",  "enable_virus_scan");
@@ -94,8 +98,27 @@ class ServerMail extends lxdb
 		// We need to write because reads everything from the database.
 		$this->write();
 
-		if ($subaction === 'update') {
+		// KloxoNext - do_desc_update() calls postUpdate() without the subaction: it is the
+		// object's (the domain keys and the outgoing IPs were never applied from the form)
+		$sa = ($subaction !== null) ? $subaction : (isset($this->subaction) ? $this->subaction : null);
+
+		if (in_array('update', (array)$sa, true)) {
 			exec("sh /script/fixdomainkey");
+
+			// the IPs left out of the rotation, then the rotation and the SPF records
+			if (isset($this->kn_out_exclude)) {
+				$keep = array();
+
+				foreach (preg_split('/[\s,]+/', (string)$this->kn_out_exclude) as $ip) {
+					if (filter_var($ip, FILTER_VALIDATE_IP)) {
+						$keep[] = $ip;
+					}
+				}
+
+				@file_put_contents(KnMail::OUT_EXCLUDE, "# IPs Postfix never sends from (Mail Server Settings)\n" . implode("\n", array_unique($keep)) . "\n");
+			}
+
+			exec("sh /script/mail-ips --nolog=yes >/dev/null 2>&1");
 		}
 	}
 
@@ -180,6 +203,18 @@ class ServerMail extends lxdb
 				}
 
 				$vlist['send_limit'] = null;
+
+				// KloxoNext - addresses mail leaves from (one at random per message)
+				$ips = KnMail::serverIps();
+				$send = array();
+
+				foreach ($ips['send'] as $b => $p) {
+					$send[] = ($b === $p) ? $b : "{$b} (public {$p})";
+				}
+
+				$vlist['kn_out_ips_f'] = array('M', $send ? implode(', ', $send) : 'the default address of the server (no public IPv4 found)');
+				$this->kn_out_exclude = implode("\n", KnMail::outgoingExclude());
+				$vlist['kn_out_exclude'] = null;
 
 			//	$this->postUpdate($subaction);
 

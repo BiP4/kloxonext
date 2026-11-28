@@ -496,4 +496,182 @@ final class KnMail
 		@chgrp($tmp, $group);
 		rename($tmp, $file);
 	}
+
+	// ------------------------------------------------------------ outgoing IPs
+
+	// IPs of the server never used to send (one per line: without reverse DNS, blacklisted ...)
+	const OUT_EXCLUDE = '/usr/local/lxlabs/kloxo/etc/conf/mail-outgoing-exclude';
+	// servers behind NAT (KloxoNG format): 'public_ip:internal_ip' per line
+	const NAT_MAP = '/usr/local/lxlabs/kloxo/etc/flag/manualoutgoingips.flg';
+	const OUT_STATE = '/usr/local/lxlabs/kloxo/etc/conf/mail-outgoing-ips.state';
+
+	/** IPs listed in a file (one per line, '#' comments) */
+	private static function ipFile($file)
+	{
+		$out = array();
+
+		foreach ((array)@file($file, FILE_IGNORE_NEW_LINES) as $l) {
+			$l = trim(preg_replace('/#.*/', '', (string)$l));
+
+			if ($l !== '') {
+				$out[] = $l;
+			}
+		}
+
+		return $out;
+	}
+
+	public static function outgoingExclude()
+	{
+		return array_values(array_filter(self::ipFile(self::OUT_EXCLUDE), function ($ip) {
+			return (bool)filter_var($ip, FILTER_VALIDATE_IP);
+		}));
+	}
+
+	/**
+	 * The addresses of the server for mail:
+	 *   send  [bind address => public address]  IPv4 Postfix sends from (rotation)
+	 *   spf4  public IPv4, spf6 global IPv6     what the SPF records list
+	 * Only public addresses are used (a LAN address would not reach the Internet), from
+	 * the server's interfaces (container / VM bridges left out), or the internal address of
+	 * a NAT pair. Without any public address there is no rotation (a single NAT'd server).
+	 */
+	public static function serverIps()
+	{
+		$out = array('send' => array(), 'spf4' => array(), 'spf6' => array(), 'local4' => array());
+		$skip = '/^(lo|docker\d*|br-|virbr|veth|lxc|lxd|cni|flannel|kube|vnet|tap|podman|cali|weave)/';
+		$public = FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE;
+		$exclude = self::outgoingExclude();
+
+		$nat = array();
+
+		foreach (self::ipFile(self::NAT_MAP) as $l) {
+			$p = array_map('trim', explode(':', $l, 2));
+
+			if ((count($p) === 2) && filter_var($p[0], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) && filter_var($p[1], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+				$nat[$p[1]] = $p[0];
+			}
+		}
+
+		$lines = array();
+		exec("ip -o addr show scope global 2>/dev/null", $lines);
+
+		foreach ($lines as $l) {
+			if (!preg_match('/^\d+:\s+(\S+?)(?:@\S+)?\s+(inet6?)\s+([0-9a-fA-F:.]+)\//', $l, $m) || preg_match($skip, $m[1])) {
+				continue;
+			}
+
+			$ip = $m[3];
+
+			if ($m[2] === 'inet6') {
+				if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 | $public) && !preg_match('/^fe80:/i', $ip)) {
+					$out['spf6'][$ip] = $ip;
+				}
+
+				continue;
+			}
+
+			$out['local4'][$ip] = $ip;
+
+			if (isset($nat[$ip])) {
+				$pub = $nat[$ip];
+			} elseif (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | $public)) {
+				$pub = $ip;
+			} else {
+				continue;
+			}
+
+			$out['spf4'][$pub] = $pub;
+
+			if (!in_array($ip, $exclude, true) && !in_array($pub, $exclude, true)) {
+				$out['send'][$ip] = $pub;
+			}
+		}
+
+		foreach (array('spf4', 'spf6', 'local4') as $k) {
+			$out[$k] = array_values($out[$k]);
+			natsort($out[$k]);
+			$out[$k] = array_values($out[$k]);
+		}
+
+		ksort($out['send'], SORT_NATURAL);
+
+		return $out;
+	}
+
+	/**
+	 * Postfix sends from every public IPv4 of the server: one 'kn_outN' transport per address
+	 * (smtp_bind_address), one chosen at random for every message (randmap). With a single
+	 * address (or none) Postfix sends as before. Returns true when the configuration changed.
+	 */
+	public static function applyOutgoing()
+	{
+		if (!is_dir(self::PF_DIR) || !is_executable('/usr/sbin/postconf')) {
+			return false;
+		}
+
+		$ips = self::serverIps();
+		$send = array_keys($ips['send']);
+		$state = implode(' ', $send);
+
+		if ((trim((string)@file_get_contents(self::OUT_STATE)) === $state . "|" . count($ips['spf4'])) && self::outgoingInPlace(count($send))) {
+			return false;
+		}
+
+		// the transports of a previous configuration
+		$cur = array();
+		exec("postconf -M 2>/dev/null", $cur);
+
+		foreach ($cur as $l) {
+			if (preg_match('/^(kn_out\d+)\s+unix\s/', $l, $m)) {
+				exec("postconf -MX " . escapeshellarg("{$m[1]}/unix") . " 2>&1");
+			}
+		}
+
+		$maps = trim((string)shell_exec("postconf -h sender_dependent_default_transport_maps 2>/dev/null"));
+
+		if (count($send) >= 2) {
+			$names = array();
+
+			foreach ($send as $i => $ip) {
+				$n = 'kn_out' . ($i + 1);
+				$names[] = "{$n}:";
+
+				exec("postconf -M " . escapeshellarg("{$n}/unix={$n} unix - - n - - smtp") . " 2>&1");
+				exec("postconf -P " . escapeshellarg("{$n}/unix/smtp_bind_address={$ip}") . " 2>&1");
+				exec("postconf -P " . escapeshellarg("{$n}/unix/syslog_name=postfix/out-{$ip}") . " 2>&1");
+			}
+
+			exec("postconf -e " . escapeshellarg('sender_dependent_default_transport_maps=randmap:{' . implode(',', $names) . '}') . " 2>&1");
+		} elseif (($maps !== '') && (strpos($maps, 'kn_out') !== false)) {
+			// back to a single address: only our own setting is removed
+			exec("postconf -X sender_dependent_default_transport_maps 2>&1");
+		}
+
+		// one address allowed among several public ones (the others excluded): mail must not
+		// leave from whichever the system picks - Postfix binds to the allowed one
+		$bind = trim((string)shell_exec("postconf -h smtp_bind_address 2>/dev/null"));
+		$ours = trim((string)@file_get_contents(self::OUT_STATE . '.bind'));
+
+		if ((count($send) === 1) && (count($ips['spf4']) > 1)) {
+			exec("postconf -e " . escapeshellarg("smtp_bind_address={$send[0]}") . " 2>&1");
+			@file_put_contents(self::OUT_STATE . '.bind', $send[0] . "\n");
+		} elseif (($ours !== '') && ($bind === $ours)) {
+			exec("postconf -X smtp_bind_address 2>&1");
+			@unlink(self::OUT_STATE . '.bind');
+		}
+
+		exec("postfix check >/dev/null 2>&1 && systemctl reload postfix >/dev/null 2>&1");
+
+		@file_put_contents(self::OUT_STATE, $state . "|" . count($ips['spf4']) . "\n");
+
+		return true;
+	}
+
+	private static function outgoingInPlace($count)
+	{
+		$maps = trim((string)shell_exec("postconf -h sender_dependent_default_transport_maps 2>/dev/null"));
+
+		return ($count >= 2) ? (substr_count($maps, 'kn_out') === $count) : (strpos($maps, 'kn_out') === false);
+	}
 }

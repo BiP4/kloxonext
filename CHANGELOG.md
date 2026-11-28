@@ -2,6 +2,25 @@
 
 All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCommunity/kloxo).
 
+## 2026-11-28
+
+### Mail - sent from every IP of the server, SPF lists them all
+- Postfix sends from every public IPv4 of the server, one chosen at random for each message
+  (a transport per address, `smtp_bind_address`, `randmap`). LAN addresses and container /
+  VM bridges are never used; behind NAT the KloxoNG map `etc/flag/manualoutgoingips.flg`
+  (`public:internal`) is followed. *Mail Server Settings* shows the addresses and takes the
+  IPs never to send from (e.g. without reverse DNS); with one address left among several,
+  Postfix binds to it.
+- SPF: *Automatic IPs* (now the default) lists every public IPv4 and IPv6 of the server and
+  follows changes - after cleanup, the daily maintenance and *Mail Server Settings*, every
+  domain with SPF on is brought up to date. A domain with its own SPF TXT record is left
+  alone (two SPF records would invalidate both). New domains get SPF from the start.
+- `sh /script/mail-ips [--show] [--enable-spf]`: apply now; `--enable-spf` also switches
+  SPF on for domains that never had it (not for mail hosted elsewhere).
+- SPF `redirect` is written as `redirect=domain` (it was `redirect:domain`, not valid).
+- Saving *Mail Server Settings* applies the domain keys again (the step never ran: the
+  form calls postUpdate() without its subaction).
+
 ## 2026-11-05
 
 ### Menu - a client looked at

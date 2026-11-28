@@ -834,8 +834,38 @@ class Domaind extends DomainBase
 		$this->lxclientpostAdd();
 
 		$this->generateDomainKey(true);
+		$this->knDefaultSpf();
 
 	//	exec("sh /script/fixphp --domain={$this->nname}");
+	}
+
+	// KloxoNext - a new domain gets an SPF record listing every public IP of the server (the
+	// mail it sends leaves from any of them), unless its DNS template brings one
+	function knDefaultSpf()
+	{
+		$mmail = $this->getObject('mmail');
+		$dns = $this->getObject('dns');
+
+		if (!is_object($mmail) || !is_object($dns) || (isset($mmail->enable_spf_flag) && ($mmail->enable_spf_flag !== ''))) {
+			return;
+		}
+
+		foreach ((array)$dns->dns_record_a as $r) {
+			if (($r->ttype === 'txt') && (stripos(trim((string)$r->param, '" '), 'v=spf1') === 0)) {
+				return;
+			}
+		}
+
+		$mmail->enable_spf_flag = 'on';
+		$mmail->enable_spf_autoip = 'on';
+		$mmail->exclude_all = 'soft';
+		$mmail->spf_protocol = 'spf1';
+
+		$nrc = new dns_record_a(null, null, 'txt__spf');
+		$nrc->ttype = 'txt';
+		$nrc->hostname = '__base__';
+		$nrc->param = Mmail::knSpfRecord(array('enable_spf_autoip' => 'on', 'exclude_all' => 'soft', 'spf_protocol' => 'spf1'), $this);
+		$dns->dns_record_a['txt__spf'] = $nrc;
 	}
 
 	function generateDomainKey($dontwasflag)

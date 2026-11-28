@@ -142,6 +142,15 @@ Every change made in the panel regenerates `/etc/postfix/kloxo/*` and `/etc/dove
 from the Kloxo database (see `httpdocs/lib/php/mailmapslib.php`). `sh /script/setup-mail`
 re-applies the whole configuration; it adapts to Dovecot 2.3 (EL) and 2.4 (Ubuntu 26.04).
 
+### Outgoing IPs and SPF
+
+Mail leaves from every public IPv4 of the server, one at random per message, and the SPF
+record of every domain lists all public IPv4 / IPv6 addresses (kept up to date by cleanup and
+the daily maintenance). *Mail Server Settings* shows the addresses and excludes some (each
+sending IP needs a reverse DNS name). Behind NAT: `etc/flag/manualoutgoingips.flg` with
+`public:internal` per line. `sh /script/mail-ips --show` shows what is used,
+`sh /script/mail-ips --enable-spf` also switches SPF on for domains without one.
+
 ### Spam filter
 
 *Mail > Spam Filter* chooses the engine: **SpamAssassin** (spamd: rules, DNS block lists,

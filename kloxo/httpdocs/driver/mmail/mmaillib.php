@@ -60,6 +60,125 @@ class Mmail extends Lxdb
 	static $__acdesc_update_redirect_domain = array("", "", "Redirect Mail Domain");
 	static $__acdesc_show = array("", "", "mail");
 
+	// ------------------------------------------------------------ SPF
+
+	/** 'ip4:... ip6:...' of the server: its public addresses (see KnMail::serverIps) */
+	static function knSpfIps($domain)
+	{
+		$ips = KnMail::serverIps();
+		$out = array();
+
+		foreach ($ips['spf4'] as $ip) {
+			$out[] = "ip4:{$ip}";
+		}
+
+		foreach ($ips['spf6'] as $ip) {
+			$out[] = "ip6:{$ip}";
+		}
+
+		// no public address seen (a server behind NAT without a map): the panel's IP list
+		if (!$out) {
+			foreach ((array)Dnsbase::getIpaddressList($domain) as $ip) {
+				$out[] = (strpos($ip, ':') !== false) ? "ip6:{$ip}" : "ip4:{$ip}";
+			}
+		}
+
+		return $out;
+	}
+
+	/**
+	 * The SPF record of a domain from its settings: $s is the Authentication form, or the
+	 * stored fields of its mmail. 'Automatic IPs' (the default) lists every public address
+	 * of the server, so mail sent from any of them (Postfix rotates them) passes SPF.
+	 */
+	static function knSpfRecord($s, $domain)
+	{
+		$v = function ($k, $def = '') use ($s) {
+			return (isset($s[$k]) && ($s[$k] !== null) && ($s[$k] !== '')) ? trim((string)$s[$k]) : $def;
+		};
+
+		$lines = function ($k) use ($v) {
+			return array_values(array_filter(array_map('trim', preg_split('/[\s,]+/', $v($k)))));
+		};
+
+		$terms = array('a', 'mx');
+
+		foreach ($lines('text_spf_domain') as $d) {
+			$terms[] = "a:{$d}";
+		}
+
+		if ($v('enable_spf_autoip', 'on') !== 'off') {
+			$terms = array_merge($terms, self::knSpfIps($domain));
+		} else {
+			foreach ($lines('text_spf_ip') as $ip) {
+				$terms[] = ((strpos($ip, ':') !== false) ? 'ip6:' : 'ip4:') . $ip;
+			}
+		}
+
+		foreach ($lines('text_spf_include') as $d) {
+			$terms[] = "include:{$d}";
+		}
+
+		$terms[] = ($v('exclude_all', 'soft') === 'soft') ? '~all' : '-all';
+
+		// a modifier, after the mechanisms (written 'redirect:' before: not valid SPF)
+		$redirect = $lines('text_spf_redirect');
+
+		if ($redirect) {
+			$terms[] = "redirect={$redirect[0]}";
+		}
+
+		return 'v=' . $v('spf_protocol', 'spf1') . ' ' . implode(' ', array_unique($terms));
+	}
+
+	/**
+	 * Brings the SPF record of a domain up to date with the server's addresses (after an IP
+	 * was added or removed). Only domains whose SPF is on and lists the server's IPs
+	 * automatically; a hand written SPF TXT record of the domain is never doubled.
+	 * Returns true when the zone changed.
+	 */
+	static function knRefreshSpf($domain)
+	{
+		$mmail = $domain->getObject('mmail');
+		$dns = $domain->getObject('dns');
+
+		if (!is_object($mmail) || !is_object($dns) || !$mmail->isOn('enable_spf_flag')
+			|| (isset($mmail->enable_spf_autoip) && ($mmail->enable_spf_autoip === 'off'))) {
+			return false;
+		}
+
+		foreach ((array)$dns->dns_record_a as $k => $r) {
+			if (($k !== 'txt__spf') && ($r->ttype === 'txt') && in_array($r->hostname, array('__base__', '', $domain->nname), true)
+				&& (stripos(trim((string)$r->param, '" '), 'v=spf1') === 0)) {
+				return false;
+			}
+		}
+
+		$fields = array();
+
+		foreach (array('enable_spf_autoip', 'text_spf_domain', 'text_spf_ip', 'text_spf_include', 'text_spf_redirect', 'exclude_all', 'spf_protocol') as $f) {
+			$fields[$f] = isset($mmail->$f) ? $mmail->$f : null;
+		}
+
+		$rec = self::knSpfRecord($fields, $domain);
+		$cur = isset($dns->dns_record_a['txt__spf']) ? (string)$dns->dns_record_a['txt__spf']->param : null;
+
+		if ($cur === $rec) {
+			return false;
+		}
+
+		$nrc = new dns_record_a(null, null, 'txt__spf');
+		$nrc->ttype = 'txt';
+		$nrc->hostname = '__base__';
+		$nrc->param = $rec;
+		$dns->dns_record_a['txt__spf'] = $nrc;
+
+		$dns->setUpdateSubaction('domain');
+		$dns->was();
+
+		return true;
+	}
+
 	// KloxoNext - DKIM signing of the domain: its own choice ('on' / 'off'), otherwise the
 	// server mail setting 'domain key'
 	static function knDkimOn($mmail)
@@ -273,71 +392,13 @@ class Mmail extends Lxdb
 
 		$this->__t_spf_f = $param['enable_spf_flag'];
 
-		if ($param['exclude_all'] == 'soft') {
-			$all = "~all";
-		} else {
-			$all = "-all";
-		}
-
-		$an = null;
-		$spfdomain = trim($param['text_spf_domain']);
-
-		if ($spfdomain) {
-			$v = explode("\n", $spfdomain);
-			foreach ($v as $d) {
-				$d = trim($d);
-				$an .= " a:$d";
-			}
-		}
-
-		if ($param['enable_spf_autoip'] === 'on') {
-			$ips = Dnsbase::getIpaddressList($this->getParentO());
-
-			foreach ($ips as $ip) {
-				$an .= " ip4:$ip";
-			}			
-		} else {
-			$spfip = trim($param['text_spf_ip']);
-
-			if ($spfip) {
-				$v = explode("\n", $spfip);
-
-				foreach ($v as $d) {
-					$d = trim($d);
-					$an .= " ip4:$d";
-				}
-			}
-		}
-		
-		$spfinclude = trim($param['text_spf_include']);
-
-		if ($spfinclude) {
-			$v = explode("\n", $spfinclude);
-			foreach ($v as $d) {
-				$d = trim($d);
-				$an .= " include:$d";
-			}
-		}
-
-		$spfredirect = trim($param['text_spf_redirect']);
-
-		if ($spfredirect) {
-			$v = explode("\n", $spfredirect);
-			foreach ($v as $d) {
-				$d = trim($d);
-				$an .= " redirect:$d";
-			}
-		}
-
 		$nn = "txt__spf";
-
-		$spfproto = trim($param['spf_protocol']);
 
 		if ($this->isOn('__t_spf_f')) {
 			$nrc = new dns_record_a(null, null, $nn);
 			$nrc->ttype = "txt";
 			$nrc->hostname = "__base__";
-			$nrc->param = "v={$spfproto} a mx {$an} {$all}";
+			$nrc->param = self::knSpfRecord($param, $this->getParentO());
 			$dns->dns_record_a[$nn] = $nrc;
 		} else {
 			unset($dns->dns_record_a[$nn]);
@@ -413,6 +474,8 @@ class Mmail extends Lxdb
 
 				$vlist['text_spf_domain'] = null;
 				
+				// every public IP of the server, kept up to date (the default)
+				$this->setDefaultValue('enable_spf_autoip', 'on');
 				$vlist['enable_spf_autoip'] = null;
 
 				$autoip = db_get_value("mmail", $this->nname, "enable_spf_autoip");

@@ -1,0 +1,8 @@
+#!/bin/bash
+[ -z "$BASH_VERSION" ] && exec /bin/bash "$0" "$@"
+
+#    KloxoNext - mail from every public IP of the server, SPF records listing them
+#    (see bin/misc/mail-ips.php: --show, --enable-spf)
+
+. /script/directory
+lxphp.exe ../bin/misc/mail-ips.php "$@"
