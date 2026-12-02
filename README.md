@@ -229,10 +229,10 @@ creates on it are handled locally.
 
 ## Databases
 
-* *Manage My Databases* - everything on one page, like cPanel: create databases (with or
-  without a user), check / repair, sizes and users with access, add users, add a user to
-  one or more databases with chosen privileges, change passwords, phpMyAdmin per user.
-* *MySQL Databases* - a database with its own user (as before) or alone.
+* *MySQL Databases* - the databases with their users (host), size and buttons: phpMyAdmin,
+  Check, Optimize, Repair, Backup (.sql.gz), Add User (new or existing), Permissions. A new
+  database takes a character set and, optionally, a new or existing user with chosen privileges
+  and resource limits. The account's user may use every database.
 * *MySQL Users* - users apart from the databases, given access to any database of the
   client with chosen privileges (several databases per user, several users per database);
   the database page shows who has access. phpMyAdmin opens with the user's login.

@@ -172,3 +172,11 @@ CREATE TABLE IF NOT EXISTS `mysqlgrant` (
   KEY `parent_clname_mysqlgrant` (`parent_clname`),
   KEY `dbname_mysqlgrant` (`dbname`)
 ) DEFAULT CHARSET=latin1;
+
+-- KloxoNext - MySQL Databases page: character set of a database, host and limits of a user
+ALTER TABLE `mysqldb` ADD COLUMN IF NOT EXISTS `charset` VARCHAR(255) NULL DEFAULT NULL;
+ALTER TABLE `mysqluser` ADD COLUMN IF NOT EXISTS `host` VARCHAR(255) NULL DEFAULT NULL;
+ALTER TABLE `mysqluser` ADD COLUMN IF NOT EXISTS `max_queries` VARCHAR(255) NULL DEFAULT NULL;
+ALTER TABLE `mysqluser` ADD COLUMN IF NOT EXISTS `max_updates` VARCHAR(255) NULL DEFAULT NULL;
+ALTER TABLE `mysqluser` ADD COLUMN IF NOT EXISTS `max_connections` VARCHAR(255) NULL DEFAULT NULL;
+ALTER TABLE `mysqluser` ADD COLUMN IF NOT EXISTS `max_user_connections` VARCHAR(255) NULL DEFAULT NULL;

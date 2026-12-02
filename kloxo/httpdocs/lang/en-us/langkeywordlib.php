@@ -229,6 +229,10 @@ $__throw["mysql_invalid_database"] = "Not a database of this client";
 $__throw["mysql_access_exists"] = "The user already has access to this database (edit its privileges)";
 $__throw["mysql_no_database_left"] = "The user already has access to every database of the client";
 $__throw["mysql_error"] = "MySQL error";
+$__throw["mysql_invalid_charset"] = "Unknown character set";
+$__throw["mysql_invalid_host"] = "Unknown host";
+$__throw["mysql_invalid_limit"] = "A resource limit must be a whole number (0 = no limit)";
+$__throw["mysql_link_expired"] = "The link expired: reload the page and try again";
 
 $__throw["more_than_128_chars"] = "More than 128 chars";
 $__throw["more_than_255_chars"] = "More than 255 chars";

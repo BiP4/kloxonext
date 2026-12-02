@@ -48,24 +48,28 @@ class Mysqldb__mysql extends lxDriverClass
 		//	throw new lxException($login->getThrow("database_user_already_exists"), '', $this->main->username);
 		}
 
-		$rdb->query("create database {$this->qdb()};");
+		// KloxoNext - the character set chosen (its default collation)
+		$cs = isset($this->main->charset) ? (string)$this->main->charset : '';
+		$cs = preg_match('/^[a-z0-9]+$/', $cs) ? " CHARACTER SET {$cs}" : '';
+
+		$rdb->query("create database {$this->qdb()}{$cs};");
 		$this->log_error_messages();
 
-		// KloxoNext - a database without its own user
-		if ((string)$this->main->username === '') {
-			$rdb->query("flush privileges;");
-
-			return;
+		// the database's own user (older databases; new ones get MySQL Users instead)
+		if ((string)$this->main->username !== '') {
+			$rdb->query("grant all on {$this->qdb()}.* to '{$this->qs($this->main->username)}'@'%' identified by '{$this->qs($this->main->dbpassword)}';");
+			$rdb->query("grant all on {$this->qdb()}.* to '{$this->qs($this->main->username)}'@'localhost' identified by '{$this->qs($this->main->dbpassword)}';");
 		}
 
-		$rdb->query("grant all on {$this->qdb()}.* to '{$this->qs($this->main->username)}'@'%' identified by '{$this->qs($this->main->dbpassword)}';");
-		$rdb->query("grant all on {$this->qdb()}.* to '{$this->qs($this->main->username)}'@'localhost' identified by '{$this->qs($this->main->dbpassword)}';");
-
-		if (isset($this->main->__var_primary_user)) {
+		// the account's user (user of its primary database) may use every database of it
+		if (isset($this->main->__var_primary_user) && ((string)$this->main->__var_primary_user !== '')) {
 			$parentname = $this->main->__var_primary_user;
 
-			$rdb->query("grant all on {$this->qdb()}.* to '{$this->qs($parentname)}'@'localhost';");
-			$rdb->query("grant all on {$this->qdb()}.* to '{$this->qs($parentname)}'@'%';");
+			$res = $rdb->query("SELECT Host FROM mysql.user WHERE User = '{$this->qs($parentname)}'");
+
+			while ($res && ($r = $res->fetch_row())) {
+				$rdb->query("grant all on {$this->qdb()}.* to '{$this->qs($parentname)}'@'{$this->qs($r[0])}';");
+			}
 		}
 
 		$this->log_error_messages(false);

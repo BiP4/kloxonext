@@ -22,9 +22,22 @@ class Mysqlgrant__mysql extends lxDriverClass
 		return in_array('ALL', $p, true) ? 'ALL PRIVILEGES' : implode(', ', $p);
 	}
 
+	/** the hosts the user exists on (localhost, and % for remote access) */
+	function knHosts($rdb)
+	{
+		$out = array();
+		$res = $rdb->query("SELECT Host FROM mysql.user WHERE User = '" . $rdb->real_escape_string($this->main->username) . "'");
+
+		while ($res && ($r = $res->fetch_row())) {
+			$out[] = $r[0];
+		}
+
+		return $out;
+	}
+
 	function knRevoke($rdb)
 	{
-		foreach (array('localhost', '%') as $h) {
+		foreach ($this->knHosts($rdb) as $h) {
 			// nothing given yet is not an error
 			$rdb->query("REVOKE ALL PRIVILEGES ON {$this->knTarget()} FROM " . Mysqluser__mysql::knAccount($rdb, $this->main->username, $h));
 		}
@@ -35,7 +48,7 @@ class Mysqlgrant__mysql extends lxDriverClass
 		$rdb = $this->knDb();
 		$this->knRevoke($rdb);
 
-		foreach (array('localhost', '%') as $h) {
+		foreach ($this->knHosts($rdb) as $h) {
 			Mysqluser__mysql::knRun($rdb, "GRANT {$this->knPrivSql()} ON {$this->knTarget()} TO "
 				. Mysqluser__mysql::knAccount($rdb, $this->main->username, $h));
 		}

@@ -3662,6 +3662,11 @@ class HtmlLib
 			}
 		}
 
+		// KloxoNext - a cell the class writes as HTML itself, escaped there (mysqldb::knListHtml)
+		if (method_exists($obj, 'knListHtml') && (($knh = $obj->knListHtml($name)) !== null)) {
+			$pname = $knh;
+		}
+
 	//	$wrapstr = ($width === "100%") ? "wrap" : "nowrap";
 		$widthval = str_replace("%", "", $width);
 		$wrapstr = ((int)$widthval >= 25) ? "" : "nowrap";

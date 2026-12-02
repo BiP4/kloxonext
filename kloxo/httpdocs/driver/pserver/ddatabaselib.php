@@ -1,5 +1,8 @@
 <?php
 
+// KloxoNext - the MySQL Databases page (list, add form, buttons)
+include_once __DIR__ . '/mysqldbuilib.php';
+
 #[\AllowDynamicProperties]
 class userlist_a 
 {
@@ -469,6 +472,304 @@ class mysqldb extends databasecore
 	// KloxoNext - who may use the database (its own user + MySQL Users given access)
 	static $__desc_mysqldbaccess_l = array("v", "", "virtual");
 
+	// KloxoNext - the MySQL Databases page (driver/pserver/mysqldbuilib.php)
+	static $__desc_charset = array("", "", "mysql_character_set");
+	static $__desc_kn_dbuser = array("", "", "mysql_select_user");
+	static $__desc_kn_newuser = array("", "", "mysql_new_user_name");
+	static $__desc_kn_host = array("", "", "mysql_host");
+	static $__desc_kn_privset = array("", "", "mysql_privileges");
+	static $__desc_kn_puser = array("", "", "mysql_user_with_access");
+	static $__desc_kn_max_queries = array("", "", "MAX QUERIES PER HOUR (0 = no limit)");
+	static $__desc_kn_max_updates = array("", "", "MAX UPDATES PER HOUR (0 = no limit)");
+	static $__desc_kn_max_connections = array("", "", "MAX CONNECTIONS PER HOUR (0 = no limit)");
+	static $__desc_kn_max_user_connections = array("", "", "MAX USER CONNECTIONS (0 = no limit)");
+	static $__desc_kn_users_f = array("", "", "mysql_users");
+	static $__desc_kn_size_f = array("", "", "mysql_size");
+	static $__desc_kn_actions_f = array("", "", "mysql_actions");
+
+	// one check box per privilege (Custom)
+	static $__desc_priv_select = array("f", "", "SELECT");
+	static $__desc_priv_insert = array("f", "", "INSERT");
+	static $__desc_priv_update = array("f", "", "UPDATE");
+	static $__desc_priv_delete = array("f", "", "DELETE");
+	static $__desc_priv_create = array("f", "", "CREATE");
+	static $__desc_priv_drop = array("f", "", "DROP");
+	static $__desc_priv_alter = array("f", "", "ALTER");
+	static $__desc_priv_index = array("f", "", "INDEX");
+	static $__desc_priv_references = array("f", "", "REFERENCES");
+	static $__desc_priv_create_temporary_tables = array("f", "", "CREATE TEMPORARY TABLES");
+	static $__desc_priv_lock_tables = array("f", "", "LOCK TABLES");
+	static $__desc_priv_execute = array("f", "", "EXECUTE");
+	static $__desc_priv_create_view = array("f", "", "CREATE VIEW");
+	static $__desc_priv_show_view = array("f", "", "SHOW VIEW");
+	static $__desc_priv_create_routine = array("f", "", "CREATE ROUTINE");
+	static $__desc_priv_alter_routine = array("f", "", "ALTER ROUTINE");
+	static $__desc_priv_event = array("f", "", "EVENT");
+	static $__desc_priv_trigger = array("f", "", "TRIGGER");
+
+	static $__acdesc_update_adduser = array("", "", "mysql_add_user");
+	static $__acdesc_update_permissions = array("", "", "mysql_permissions");
+	static $__acdesc_update_checkdb = array("", "", "mysql_check");
+	static $__acdesc_update_optimizedb = array("", "", "mysql_optimize");
+	static $__acdesc_update_repairdb = array("", "", "mysql_repair");
+	static $__acdesc_update_downloaddb = array("", "", "mysql_backup");
+
+	static function add($parent, $class, $param)
+	{
+		global $login;
+
+		$cs = isset($param['charset']) ? (string)$param['charset'] : 'default';
+		$cs = ($cs === '') ? 'default' : $cs;
+
+		if (!isset(KnMysqlUi::$charsets[$cs])) {
+			throw new lxException($login->getThrow("mysql_invalid_charset"), '', $cs);
+		}
+
+		// the account's prefix always; users are MySQL Users of the account (no own user)
+		$raw = $param;
+		$param['clientname_as_prefix'] = 'on';
+		$param['create_user_flag'] = 'off';
+		$param = parent::add($parent, $class, $param);
+		$param['charset'] = ($cs === 'default') ? '' : $cs;
+
+		// the user part checked now, carried out once the database exists (postAdd)
+		KnMysqlUi::$pending[$param['nname']] = KnMysqlUi::userPlan($parent, $raw, $param['dbname']);
+
+		foreach (array_keys($param) as $k) {
+			if ((strpos($k, 'kn_') === 0) || (strpos($k, 'priv_') === 0)) {
+				unset($param[$k]);
+			}
+		}
+
+		return $param;
+	}
+
+	// once the database is in the account's list (its user may then be given it)
+	function superPostAdd()
+	{
+		parent::superPostAdd();
+
+		if (!empty(KnMysqlUi::$pending[$this->nname])) {
+			KnMysqlUi::applyPlan($this->getParentO(), KnMysqlUi::$pending[$this->nname], $this->dbname);
+			unset(KnMysqlUi::$pending[$this->nname]);
+		}
+	}
+
+	static function AddListForm($parent, $class)
+	{
+		return self::addform($parent, $class);
+	}
+
+	static function addform($parent, $class, $typetd = null)
+	{
+		$vlist['nname'] = $parent->isAdmin() ? null : array('m', array('pretext' => substr((string)$parent->nname, 0, 15) . '_'));
+		$vlist['charset'] = array('A', KnMysqlUi::$charsets);
+		$vlist = array_merge($vlist, KnMysqlUi::userFields($parent, true));
+
+		return array('variable' => $vlist, 'action' => 'add');
+	}
+
+	static function createListNlist($parent, $view)
+	{
+		$nlist['nname'] = '25%';
+		$nlist['kn_users_f'] = '35%';
+		$nlist['kn_size_f'] = '8%';
+		$nlist['kn_actions_f'] = '32%';
+
+		return $nlist;
+	}
+
+	/** cells of the list written as HTML by the class (escaped there) */
+	function knListHtml($var)
+	{
+		if ($var === 'kn_users_f') {
+			return KnMysqlUi::cellUsers($this);
+		}
+
+		if ($var === 'kn_actions_f') {
+			return KnMysqlUi::cellActions($this);
+		}
+
+		return null;
+	}
+
+	function display($var)
+	{
+		if ($var === 'kn_size_f') {
+			$s = KnMysqlUi::sizes($this->syncserver);
+
+			return KnMysqlUi::size(isset($s[$this->dbname]) ? $s[$this->dbname] : 0);
+		}
+
+		return parent::display($var);
+	}
+
+	function updateform($subaction, $param)
+	{
+		global $login;
+
+		$client = $this->getParentO();
+
+		switch ($subaction) {
+			case 'adduser':
+				$v = KnMysqlUi::userFields($client, false, $this->dbname);
+
+				// 'Use an existing user': an existing one first in the list
+				if ((isset($_GET['kn_mode']) && ($_GET['kn_mode'] === 'existing')) && (count($v['kn_dbuser'][1]) > 1)) {
+					$new = array('--new--' => $v['kn_dbuser'][1]['--new--']);
+					unset($v['kn_dbuser'][1]['--new--']);
+					$v['kn_dbuser'][1] = $v['kn_dbuser'][1] + $new;
+				}
+
+				$this->kn_privset = 'all';
+
+				return array_merge(array('nname' => array('M', $this->dbname)), $v);
+
+			case 'permissions':
+				$given = array();
+
+				foreach (Mysqlgrant::knRows("dbname = '" . kn_sql_escape($this->dbname) . "'") as $r) {
+					$given[$r['username']] = $r['privileges'];
+				}
+
+				ksort($given);
+				$vlist['nname'] = array('M', $this->dbname);
+
+				$fixed = array();
+
+				foreach (KnMysqlUi::users($this) as $u => $i) {
+					if ($i[2] !== 'user') {
+						$fixed[] = "{$u} (" . (($i[2] === 'account') ? 'account' : 'user of the database') . ', all privileges)';
+					}
+				}
+
+				if ($fixed) {
+					$vlist['kn_users_f'] = array('M', implode(', ', $fixed));
+				}
+
+				if (!$given) {
+					$vlist['kn_puser'] = array('M', 'No MySQL User has access yet: use Add User.');
+
+					return $vlist;
+				}
+
+				$u = (isset($_GET['kn_user']) && isset($given[$_GET['kn_user']])) ? (string)$_GET['kn_user'] : array_key_first($given);
+				$users = array();
+
+				foreach (array_keys($given) as $g) {
+					$users[$g] = $g;
+				}
+
+				// the chosen user first: its privileges are shown below
+				$users = array($u => $u) + $users;
+				$this->kn_puser = $u;
+				KnMysqlUi::setPrivileges($this, $given[$u]);
+
+				$vlist['kn_puser'] = array('A', $users);
+				$vlist['kn_privset'] = array('A', KnMysqlUi::$privsets + array('none' => 'No access (remove the user from this database)'));
+
+				foreach (KnMysqlUi::privList() as $p) {
+					$vlist[KnMysqlUi::field($p)] = null;
+				}
+
+				return $vlist;
+		}
+
+		return parent::updateform($subaction, $param);
+	}
+
+	function knDone($text)
+	{
+		global $gbl;
+
+		$gbl->__this_redirect = get_return_url("update") . "&frm_smessage=" . urlencode($text);
+	}
+
+	function updateAdduser($param)
+	{
+		global $login;
+
+		$client = $this->getParentO();
+		$plan = KnMysqlUi::userPlan($client, $param, $this->dbname);
+
+		if (!$plan) {
+			throw new lxException($login->getThrow("mysql_invalid_user_name"), '', '');
+		}
+
+		KnMysqlUi::applyPlan($client, $plan, $this->dbname);
+		$client->was();
+
+		$name = $plan['new'] ? $plan['new']['nname'] : $plan['user'];
+		$this->knDone("{$name} added to {$this->dbname} (" . str_replace(',', ', ', $plan['privileges']) . ")");
+
+		return array();
+	}
+
+	function updatePermissions($param)
+	{
+		global $login;
+
+		$u = isset($param['kn_puser']) ? (string)$param['kn_puser'] : '';
+		$users = (array)$this->getParentO()->getList('mysqluser');
+
+		if (!isset($users[$u])) {
+			throw new lxException($login->getThrow("mysql_invalid_user_name"), '', $u);
+		}
+
+		$grants = (array)$users[$u]->getList('mysqlgrant');
+		$key = "{$u}___{$this->dbname}";
+
+		if (!isset($grants[$key])) {
+			throw new lxException($login->getThrow("mysql_invalid_database"), '', $this->dbname);
+		}
+
+		if (isset($param['kn_privset']) && ($param['kn_privset'] === 'none')) {
+			do_desc_delete_single($grants[$key]);
+			$grants[$key]->was();
+			$this->knDone("{$u} removed from {$this->dbname}");
+
+			return array();
+		}
+
+		$privs = KnMysqlUi::privilegesFrom($param);
+		do_desc_update($grants[$key], 'update', array('privileges' => $privs));
+		$grants[$key]->was();
+		$this->knDone("Privileges of {$u} on {$this->dbname}: " . str_replace(',', ', ', $privs));
+
+		return array();
+	}
+
+	function knMaintain($sub, $op, $done)
+	{
+		KnMysqlUi::checkToken($sub, $this);
+		list($n, $bad) = KnMysqlUi::maintain($this, $op);
+
+		$this->knDone(ucfirst($done) . " {$this->dbname}: {$n} tables" . ($bad ? ', problems - ' . implode('; ', array_slice($bad, 0, 5)) : ', everything OK'));
+
+		return array();
+	}
+
+	function updateCheckdb($param)
+	{
+		return $this->knMaintain('checkdb', 'CHECK', 'checked');
+	}
+
+	function updateOptimizedb($param)
+	{
+		return $this->knMaintain('optimizedb', 'OPTIMIZE', 'optimized');
+	}
+
+	function updateRepairdb($param)
+	{
+		return $this->knMaintain('repairdb', 'REPAIR', 'repaired');
+	}
+
+	function updateDownloaddb($param)
+	{
+		KnMysqlUi::checkToken('downloaddb', $this);
+		KnMysqlUi::download($this);
+	}
+
 	function createShowClist($subaction)
 	{
 		$clist['mysqldbaccess'] = null;
@@ -527,6 +828,8 @@ class mysqldb extends databasecore
 		global $gbl, $sgbl, $login, $ghtml;
 
 		$alist['property'][] = 'a=show';
+		$alist['property'][] = 'a=updateform&sa=adduser';
+		$alist['property'][] = 'a=updateform&sa=permissions';
 		$this->getSwitchServerUrl($alist['property']);
 		$alist['property'][] = "a=update&sa=backup";
 		$alist['property'][] = "a=updateform&sa=restore";

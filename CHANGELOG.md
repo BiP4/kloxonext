@@ -2,6 +2,22 @@
 
 All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCommunity/kloxo).
 
+## 2026-12-03
+
+### MySQL Databases page
+- The list shows, for every database, the users that may use it with their host (the
+  account's user marked; *No associated user* when there is no other), its size and the
+  buttons phpMyAdmin, Check, Optimize, Repair, Backup (full `.sql.gz`: structure, data,
+  routines, triggers, events) and Permissions, plus *Add New User* / *Use an existing user*.
+- Adding a database: character set (utf8mb4, latin1 ...) and *Select or create a new user*:
+  none, a new user (host localhost or any, password, privileges: all / data only / read only
+  / custom with Data and Structure groups, resource limits per hour) or an existing one.
+- The page of a database has *Add User* (new or existing, privileges) and *Permissions* (the
+  users with access: their privileges changed or the access removed).
+- The account's user gets every new database (also those created without a user).
+- MySQL users: host (localhost / any) and resource limits (MAX_QUERIES_PER_HOUR ...).
+- The separate *Manage My Databases* page is removed (everything is on MySQL Databases).
+
 ## 2026-11-28
 
 ### Mail - sent from every IP of the server, SPF lists them all
@@ -38,7 +54,7 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
   results. A crontab refused by cron is an error of the form (it was a task that never ran).
 - *All Cron Tasks* (administrator): the tasks of every client.
 
-### MySQL - Manage My Databases (one page, like cPanel)
+### MySQL - Manage My Databases (one page, like cPanel; replaced on 2026-12-03 by MySQL Databases)
 - *Databases > Manage My Databases* (also on the client's page): create a database with a user
   of the same name or alone, check / repair a database (every table), the databases with their
   size and the users that may use them (remove a user from a database), phpMyAdmin, delete;

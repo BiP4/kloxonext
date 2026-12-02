@@ -770,3 +770,18 @@ body.kn :focus-visible { outline: none; box-shadow: var(--kn-focus); border-radi
 .kn-nav-context-back { color: #94a3b8; text-decoration: none; margin-left: auto; font-size: 12px; }
 .kn-nav-context a:hover { text-decoration: underline; }
 .kn-collapsed .kn-nav-context { display: none; }
+
+/* KloxoNext - MySQL Databases: users of a database, its buttons */
+.kn-db-users { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-bottom: 6px; }
+.kn-db-user { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--kn-primary-soft); color: var(--kn-text); font-size: 12.5px; white-space: nowrap; }
+.kn-db-user small { color: var(--kn-text-muted, #64748b); }
+.kn-db-nouser { color: var(--kn-text-muted, #64748b); font-style: italic; font-size: 13px; }
+.kn-db-useradd, .kn-db-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.kn-main a.kn-db-btn { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--kn-border-strong);
+	background: var(--kn-surface); color: var(--kn-primary); font-size: 12.5px; font-weight: 500; text-decoration: none; white-space: nowrap; line-height: 1.6; }
+.kn-main a.kn-db-btn:hover { background: var(--kn-primary-soft); border-color: var(--kn-primary); }
+.kn-main a.kn-db-btn.pma { background: var(--kn-primary); border-color: var(--kn-primary); color: var(--kn-on-primary); }
+.kn-main a.kn-db-btn.warn { color: var(--kn-warning); }
+.kn-main a.kn-db-btn-sm { font-size: 12px; padding: 2px 8px; }
+.kn-db-privgroup { padding: 10px 10px 4px; border-top: 1px solid var(--kn-border); font-size: 13px; }
+.kn-db-privgroup label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }

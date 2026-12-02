@@ -18,6 +18,11 @@ class Mysqluser extends Lxdb
 	static $__desc_dbpassword = array("n", "", "password");
 	static $__desc_syncserver = array("", "", "database_server");
 	static $__desc_access_f = array("", "", "mysql_user_databases");
+	static $__desc_host = array("", "", "mysql_host");
+	static $__desc_max_queries = array("", "", "MAX QUERIES PER HOUR (0 = no limit)");
+	static $__desc_max_updates = array("", "", "MAX UPDATES PER HOUR (0 = no limit)");
+	static $__desc_max_connections = array("", "", "MAX CONNECTIONS PER HOUR (0 = no limit)");
+	static $__desc_max_user_connections = array("", "", "MAX USER CONNECTIONS (0 = no limit)");
 	static $__desc_phpmyadmin_f = array("b", "", "", "__stub_phpmyadmin_url");
 
 	static $__desc_mysqlgrant_l = array("db", "", "");
@@ -102,6 +107,14 @@ class Mysqluser extends Lxdb
 
 		$param['nname'] = $name;
 		$param['username'] = $name;
+
+		// localhost only, or remote connections too; resource limits (0 = none)
+		$param['host'] = (isset($param['host']) && ($param['host'] === '%')) ? '%' : 'localhost';
+
+		foreach (array('max_queries', 'max_updates', 'max_connections', 'max_user_connections') as $k) {
+			$v = isset($param[$k]) ? trim((string)$param[$k]) : '0';
+			$param[$k] = ctype_digit($v) ? (string)(int)$v : '0';
+		}
 
 		return $param;
 	}
