@@ -262,7 +262,8 @@ class Cron extends Lxdb
 		return $alist;
 	}
 
-	function __construct($masterserver, $readserver, $name)
+	// the value lists of the forms and checks (minutes ... month names)
+	static function knInitLists()
 	{
 		if (!self::$minutelist) {
 			self::$minutelist[] = '--all--';
@@ -306,6 +307,11 @@ class Cron extends Lxdb
 			self::$monthlist[] = 'November';
 			self::$monthlist[] = 'December';
 		}
+	}
+
+	function __construct($masterserver, $readserver, $name)
+	{
+		self::knInitLists();
 
 		parent::__construct($masterserver, $readserver, $name);
 	}
@@ -431,7 +437,7 @@ class Cron extends Lxdb
 
 		// This is to make sure that the static variables 'monthlist, weekdaylist' etc, are initialized. 
 		// There is no other way to do it.
-		$tmp = new Cron($parent->__masterserver, $parent->__readserver, '__tmp__');
+		self::knInitLists();
 
 		if ($typetd['val'] === 'simple') {
 			if ($parent->isClass('pserver') || $parent->priv->isOn('cron_minute_flag')) {
@@ -568,7 +574,7 @@ class Cron extends Lxdb
 		self::knCheckAllowed($parent);
 
 		// the value lists (weekday / month names) used by the checks
-		new Cron($parent->__masterserver, $parent->__readserver, '__tmp__');
+		self::knInitLists();
 		self::knValidate($param, $parent);
 
 		$param['minute'] = self::convertToAllIfExists($param['minute']);
