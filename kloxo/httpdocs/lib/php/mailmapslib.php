@@ -538,7 +538,7 @@ final class KnMail
 	 */
 	public static function serverIps()
 	{
-		$out = array('send' => array(), 'spf4' => array(), 'spf6' => array(), 'local4' => array());
+		$out = array('send' => array(), 'send6' => array(), 'spf4' => array(), 'spf6' => array(), 'local4' => array());
 		$exclude = self::outgoingExclude();
 
 		$nat = array();
@@ -557,6 +557,10 @@ final class KnMail
 			if ($a['family'] === 6) {
 				if ($a['public']) {
 					$out['spf6'][$ip] = $ip;
+
+					if (!in_array($ip, $exclude, true)) {
+						$out['send6'][$ip] = $ip;
+					}
 				}
 
 				continue;
@@ -579,7 +583,7 @@ final class KnMail
 			}
 		}
 
-		foreach (array('spf4', 'spf6', 'local4') as $k) {
+		foreach (array('send6', 'spf4', 'spf6', 'local4') as $k) {
 			$out[$k] = array_values($out[$k]);
 			natsort($out[$k]);
 			$out[$k] = array_values($out[$k]);
@@ -590,10 +594,89 @@ final class KnMail
 		return $out;
 	}
 
+	const SENDER_MAP = 'kn_sender_ip';
+
 	/**
-	 * Postfix sends from every public IPv4 of the server: one 'kn_outN' transport per address
-	 * (smtp_bind_address), one chosen at random for every message (randmap). With a single
-	 * address (or none) Postfix sends as before. Returns true when the configuration changed.
+	 * The plan of the outgoing addresses:
+	 *   out  [transport => bind IPv4]   the shared IPv4, one chosen at random per message
+	 *   ded  [transport => [v4, v6]]    one per client with dedicated addresses
+	 *   dom  [domain => transport]      the domains of those clients
+	 *   bind4 / bind6                   main.cf smtp_bind_address / smtp_bind_address6
+	 * Addresses given to a client (Exclusive Client) are not shared; a family without a
+	 * dedicated address uses the shared one. IPv6: every domain sends over IPv6 when the
+	 * receiving server has it (the first shared public IPv6, or the client's own).
+	 */
+	public static function outgoingPlan()
+	{
+		$ips = self::serverIps();
+		$ded = kn_dedicated_ips('localhost', true);
+		$isDed = function ($ip) use ($ded) {
+			return isset($ded['ip'][kn_ip_norm($ip)]);
+		};
+
+		$plan = array('out' => array(), 'ded' => array(), 'dom' => array(), 'bind4' => '', 'bind6' => '');
+		$shared4 = array();
+
+		foreach ($ips['send'] as $bind => $pub) {
+			if (!$isDed($bind) && !$isDed($pub)) {
+				$shared4[] = $bind;
+			}
+		}
+
+		$shared6 = array_values(array_filter($ips['send6'], function ($ip) use ($isDed) {
+			return !$isDed($ip);
+		}));
+
+		if (count($shared4) >= 2) {
+			foreach ($shared4 as $i => $ip) {
+				$plan['out']['kn_out' . ($i + 1)] = $ip;
+			}
+		} elseif ($shared4 && ((count($ips['spf4']) > 1) || $ded['client'])) {
+			// one shared address among several: mail must not leave from a dedicated one
+			$plan['bind4'] = $shared4[0];
+		}
+
+		if ($shared6 && ((count($ips['spf6']) > 1) || $ded['client'])) {
+			$plan['bind6'] = $shared6[0];
+		}
+
+		$n = 0;
+		$byClient = array();
+
+		foreach ($ded['client'] as $c => $a) {
+			$v4 = (($a['v4'] !== '') && isset($ips['send'][$a['v4']])) ? $a['v4'] : '';
+			$v6 = (($a['v6'] !== '') && in_array(kn_ip_norm($a['v6']), array_map('kn_ip_norm', $ips['send6']), true)) ? $a['v6'] : '';
+
+			if (($v4 === '') && ($v6 === '')) {
+				continue;
+			}
+
+			$t = 'kn_ded' . (++$n);
+			$plan['ded'][$t] = array($v4, $v6);
+			$byClient[$c] = $t;
+		}
+
+		if ($byClient) {
+			foreach ((array)self::rows('domain') as $d) {
+				$own = kn_domain_dedicated((string)$d['nname']);
+
+				if (($own['client'] !== '') && isset($byClient[$own['client']])) {
+					$plan['dom'][strtolower((string)$d['nname'])] = $byClient[$own['client']];
+				}
+			}
+
+			ksort($plan['dom']);
+		}
+
+		return $plan;
+	}
+
+	/**
+	 * Postfix sends from every public IP of the server: one 'kn_outN' transport per shared
+	 * IPv4 (smtp_bind_address), one chosen at random for every message (randmap); the
+	 * domains of a client with dedicated addresses through its own 'kn_dedN' transport
+	 * (sender map). IPv6 for every domain (smtp_bind_address6). Returns true when the
+	 * configuration changed.
 	 */
 	public static function applyOutgoing()
 	{
@@ -601,11 +684,25 @@ final class KnMail
 			return false;
 		}
 
-		$ips = self::serverIps();
-		$send = array_keys($ips['send']);
-		$state = implode(' ', $send);
+		$plan = self::outgoingPlan();
+		$map = self::PF_DIR . '/' . self::SENDER_MAP;
 
-		if ((trim((string)@file_get_contents(self::OUT_STATE)) === $state . "|" . count($ips['spf4'])) && self::outgoingInPlace(count($send))) {
+		$want = array();
+
+		if ($plan['dom']) {
+			$want[] = "hash:{$map}";
+		}
+
+		if ($plan['out']) {
+			$want[] = 'randmap:{' . implode(',', array_map(function ($t) { return "{$t}:"; }, array_keys($plan['out']))) . '}';
+		}
+
+		$wantMaps = implode(', ', $want);
+		$state = md5(json_encode($plan));
+		$maps = trim((string)shell_exec("postconf -h sender_dependent_default_transport_maps 2>/dev/null"));
+		$ours = ($maps === '') || (strpos($maps, 'kn_out') !== false) || (strpos($maps, self::SENDER_MAP) !== false);
+
+		if ((trim((string)@file_get_contents(self::OUT_STATE)) === $state) && (!$ours || ($maps === $wantMaps))) {
 			return false;
 		}
 
@@ -614,55 +711,82 @@ final class KnMail
 		exec("postconf -M 2>/dev/null", $cur);
 
 		foreach ($cur as $l) {
-			if (preg_match('/^(kn_out\d+)\s+unix\s/', $l, $m)) {
+			if (preg_match('/^(kn_(?:out|ded)\d+)\s+unix\s/', $l, $m)) {
 				exec("postconf -MX " . escapeshellarg("{$m[1]}/unix") . " 2>&1");
 			}
 		}
 
-		$maps = trim((string)shell_exec("postconf -h sender_dependent_default_transport_maps 2>/dev/null"));
+		$add = function ($t, $v4, $v6) {
+			exec("postconf -M " . escapeshellarg("{$t}/unix={$t} unix - - n - - smtp") . " 2>&1");
 
-		if (count($send) >= 2) {
-			$names = array();
-
-			foreach ($send as $i => $ip) {
-				$n = 'kn_out' . ($i + 1);
-				$names[] = "{$n}:";
-
-				exec("postconf -M " . escapeshellarg("{$n}/unix={$n} unix - - n - - smtp") . " 2>&1");
-				exec("postconf -P " . escapeshellarg("{$n}/unix/smtp_bind_address={$ip}") . " 2>&1");
-				exec("postconf -P " . escapeshellarg("{$n}/unix/syslog_name=postfix/out-{$ip}") . " 2>&1");
+			if ($v4 !== '') {
+				exec("postconf -P " . escapeshellarg("{$t}/unix/smtp_bind_address={$v4}") . " 2>&1");
 			}
 
-			exec("postconf -e " . escapeshellarg('sender_dependent_default_transport_maps=randmap:{' . implode(',', $names) . '}') . " 2>&1");
-		} elseif (($maps !== '') && (strpos($maps, 'kn_out') !== false)) {
-			// back to a single address: only our own setting is removed
-			exec("postconf -X sender_dependent_default_transport_maps 2>&1");
+			if ($v6 !== '') {
+				exec("postconf -P " . escapeshellarg("{$t}/unix/smtp_bind_address6={$v6}") . " 2>&1");
+			}
+
+			exec("postconf -P " . escapeshellarg("{$t}/unix/syslog_name=postfix/out-" . (($v4 !== '') ? $v4 : $v6)) . " 2>&1");
+		};
+
+		foreach ($plan['out'] as $t => $ip) {
+			$add($t, $ip, '');
 		}
 
-		// one address allowed among several public ones (the others excluded): mail must not
-		// leave from whichever the system picks - Postfix binds to the allowed one
-		$bind = trim((string)shell_exec("postconf -h smtp_bind_address 2>/dev/null"));
-		$ours = trim((string)@file_get_contents(self::OUT_STATE . '.bind'));
+		// a dedicated family missing: the shared one (main.cf smtp_bind_address[6] or random)
+		foreach ($plan['ded'] as $t => $a) {
+			$add($t, $a[0], $a[1]);
+		}
 
-		if ((count($send) === 1) && (count($ips['spf4']) > 1)) {
-			exec("postconf -e " . escapeshellarg("smtp_bind_address={$send[0]}") . " 2>&1");
-			@file_put_contents(self::OUT_STATE . '.bind', $send[0] . "\n");
-		} elseif (($ours !== '') && ($bind === $ours)) {
-			exec("postconf -X smtp_bind_address 2>&1");
-			@unlink(self::OUT_STATE . '.bind');
+		$lines = array();
+
+		foreach ($plan['dom'] as $d => $t) {
+			$lines[] = "@{$d} {$t}:";
+		}
+
+		if ($lines) {
+			self::writeFile($map, implode("\n", $lines) . "\n", 0644, 'root', 'root');
+			exec("postmap " . escapeshellarg("hash:{$map}") . " 2>&1");
+		} else {
+			@unlink($map);
+			@unlink("{$map}.db");
+		}
+
+		if ($ours) {
+			if ($wantMaps !== '') {
+				exec("postconf -e " . escapeshellarg("sender_dependent_default_transport_maps={$wantMaps}") . " 2>&1");
+			} elseif ($maps !== '') {
+				exec("postconf -X sender_dependent_default_transport_maps 2>&1");
+			}
+		}
+
+		// the single-address setting of the previous version
+		if (file_exists(self::OUT_STATE . '.bind')) {
+			@rename(self::OUT_STATE . '.bind', self::OUT_STATE . '.bind4');
+		}
+
+		// main.cf bind addresses: only our own settings are changed or removed
+		foreach (array('bind4' => 'smtp_bind_address', 'bind6' => 'smtp_bind_address6') as $k => $param) {
+			$file = self::OUT_STATE . '.' . $k;
+			$cur = trim((string)shell_exec("postconf -h {$param} 2>/dev/null"));
+			$mine = trim((string)@file_get_contents($file));
+
+			if ($plan[$k] !== '') {
+				if (($cur === '') || ($cur === $mine)) {
+					exec("postconf -e " . escapeshellarg("{$param}={$plan[$k]}") . " 2>&1");
+					@file_put_contents($file, $plan[$k] . "\n");
+				}
+			} elseif (($mine !== '') && ($cur === $mine)) {
+				exec("postconf -X {$param} 2>&1");
+				@unlink($file);
+			}
 		}
 
 		exec("postfix check >/dev/null 2>&1 && systemctl reload postfix >/dev/null 2>&1");
 
-		@file_put_contents(self::OUT_STATE, $state . "|" . count($ips['spf4']) . "\n");
+		@file_put_contents(self::OUT_STATE, $state . "\n");
 
 		return true;
-	}
-
-	private static function outgoingInPlace($count)
-	{
-		$maps = trim((string)shell_exec("postconf -h sender_dependent_default_transport_maps 2>/dev/null"));
-
-		return ($count >= 2) ? (substr_count($maps, 'kn_out') === $count) : (strpos($maps, 'kn_out') === false);
 	}
 }

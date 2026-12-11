@@ -157,10 +157,12 @@ re-applies the whole configuration; it adapts to Dovecot 2.3 (EL) and 2.4 (Ubunt
 
 ### Outgoing IPs and SPF
 
-Mail leaves from every public IPv4 of the server, one at random per message, and the SPF
+Mail leaves from every public IPv4 of the server, one at random per message (and over IPv6
+from the server's public IPv6 when the receiving server has one), and the SPF
 record of every domain lists all public IPv4 / IPv6 addresses (kept up to date by cleanup, the
 daily maintenance and *Re-read IP Addresses*). New domains get SPF from the start; a domain
-with its own SPF TXT record is left alone. *Mail Server Settings* shows the addresses and excludes some (each
+with its own SPF TXT record is left alone. Domains of a client with dedicated addresses send
+only from them (see *Dedicated addresses*). *Mail Server Settings* shows the addresses and excludes some (each
 sending IP needs a reverse DNS name). Behind NAT: `etc/flag/manualoutgoingips.flg` with
 `public:internal` per line. `sh /script/mail-ips --show` shows what is used,
 `sh /script/mail-ips --enable-spf` also switches SPF on for domains without one.
@@ -210,6 +212,25 @@ bridges are left out; a server without any public IPv4 (behind NAT) keeps its pr
 The same reading on AlmaLinux / Rocky and Ubuntu. DNS templates and the IPs given to sites stay
 IPv4; after a re-read the SPF records, the AAAA records of the domains and the outgoing mail
 IPs follow.
+
+### Dedicated addresses
+
+*Exclusive Client* on an address gives it to one client: one IPv4 and / or one IPv6 per client
+(a reseller's also serve its customers that have none). The client's domains then use only
+them and no other domain does:
+
+* **DNS** – the A records that point to the server point to the dedicated IPv4; the AAAA
+  records to the dedicated IPv6;
+* **websites** – nginx listens for them only on the dedicated addresses, and refuses their
+  names on the shared ones (421, no TLS handshake); a dedicated address answers only for the
+  client's domains. Apache (without nginx in front) uses vhosts on those addresses;
+* **mail** – sent from the dedicated addresses (Postfix transport chosen by the sender
+  domain).
+
+A family without a dedicated address uses the shared ones (only an IPv4 given: the sites,
+AAAA records and mail use the shared IPv6, and the other way round). Taking the address
+back puts the domains on the shared addresses again. Applied by `sh /script/mail-ips`, which
+the panel runs after every change.
 
 ## Cron tasks
 

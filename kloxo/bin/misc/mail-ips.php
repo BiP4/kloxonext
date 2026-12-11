@@ -1,7 +1,9 @@
 <?php
 
 // KloxoNext - mail sent from every public IP of the server, SPF records listing them all,
-// AAAA records (the server's public IPv6) next to the A records of the domains.
+// AAAA records (the server's public IPv6) next to the A records of the domains; the
+// addresses given to a client (Exclusive Client) used only by its domains: websites, DNS
+// records and outgoing mail.
 //
 //   sh /script/mail-ips                 Postfix rotation + SPF of the domains (changes only)
 //   sh /script/mail-ips --show          what would be used, nothing changed
@@ -29,8 +31,35 @@ if (isset($opt['show'])) {
 	exit;
 }
 
+$ded = kn_dedicated_ips('localhost', true);
+
+foreach ($ded['client'] as $c => $a) {
+	log_cleanup("- dedicated to client '{$c}': " . trim($a['v4'] . ' ' . $a['v6']), $nolog);
+}
+
 if (KnMail::applyOutgoing()) {
-	log_cleanup("- Postfix: " . ((count($ips['send']) >= 2) ? count($ips['send']) . " addresses, one chosen at random for each message" : "single address"), $nolog);
+	$plan = KnMail::outgoingPlan();
+	log_cleanup("- Postfix: " . ($plan['out'] ? count($plan['out']) . " shared IPv4, one chosen at random for each message" : "single IPv4")
+		. ($ips['send6'] ? ", IPv6 " . ($plan['bind6'] ? $plan['bind6'] : $ips['send6'][0]) : '')
+		. ($plan['ded'] ? ", " . count($plan['dom']) . " domains on dedicated addresses" : ''), $nolog);
+}
+
+// websites of the clients whose dedicated addresses changed: written again
+$dedState = '/usr/local/lxlabs/kloxo/etc/conf/dedicated-ips.state';
+$old = (array)json_decode((string)@file_get_contents($dedState), true);
+$touched = array();
+
+foreach (array_unique(array_merge(array_keys($old), array_keys($ded['client']))) as $c) {
+	if (!isset($old[$c], $ded['client'][$c]) || ($old[$c] != $ded['client'][$c])) {
+		$touched[] = $c;
+	}
+}
+
+// customers of a reseller use its addresses
+foreach ((array)(new Sqlite(null, 'client'))->getTable(array('nname', 'parent_clname')) as $r) {
+	if (in_array(preg_replace('/^client-/', '', (string)$r['parent_clname']), $touched, true)) {
+		$touched[] = (string)$r['nname'];
+	}
 }
 
 $login->loadAllObjects('client');
@@ -86,6 +115,21 @@ foreach ((array)$login->getList('client') as $c) {
 }
 
 log_cleanup("- " . ($enabled ? "SPF switched on for {$enabled} domains, " : '') . "{$changed} SPF records, {$aaaa} zones with IPv6 (AAAA) updated", $nolog);
+
+if ($touched) {
+	$touched = array_values(array_unique($touched));
+	log_cleanup("- websites of " . implode(', ', $touched) . " written again (dedicated addresses changed)", $nolog);
+	exec("sh /script/fixweb --client=" . escapeshellarg(implode(',', $touched)) . " --nolog >/dev/null 2>&1");
+}
+
+@file_put_contents($dedState, json_encode($ded['client']) . "
+");
+
+// nginx: the default server of each dedicated address
+if (kn_nginx_dedicated_defaults() && (trim((string)shell_exec("systemctl is-active nginx 2>/dev/null")) === 'active')) {
+	exec("nginx -t >/dev/null 2>&1 && systemctl reload nginx >/dev/null 2>&1");
+	log_cleanup("- nginx: default server of the dedicated addresses updated", $nolog);
+}
 
 // named answers on an address it saw at start: a new IPv6 (ns1 / ns2 AAAA) needs a rescan
 if (trim((string)shell_exec("systemctl is-active named 2>/dev/null")) === 'active') {

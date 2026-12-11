@@ -522,37 +522,63 @@ abstract class Dnsbase extends Lxdb
 	// switches the automatic AAAA records off (they are removed at the next sync)
 	const KN_NO_AAAA = '/usr/local/lxlabs/kloxo/etc/flag/no-auto-aaaa.flg';
 
-	/** the public IPv6 the domains of $syncserver answer on ('' when it has none) */
-	static function knServerIpv6($syncserver)
+	/**
+	 * KloxoNext - the shared addresses of the server (not given to a client): array(v4 => [], v6 => [])
+	 * in interface order. Only public IPv6; every IPv4 of the panel.
+	 */
+	static function knSharedIps($syncserver)
 	{
 		static $cache = array();
 
 		$s = $syncserver ? $syncserver : 'localhost';
 
 		if (!isset($cache[$s])) {
+			$ded = kn_dedicated_ips($s);
 			$db = new Sqlite(null, 'ipaddress');
-			$v6 = array();
+			$list = array('v4' => array(), 'v6' => array());
 
 			foreach ((array)$db->getRowsWhere("syncserver = '" . kn_sql_escape($s) . "'") as $r) {
-				if (filter_var((string)$r['ipaddr'], FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
-					$v6[(string)$r['nname']] = (string)$r['ipaddr'];
+				$ip = (string)$r['ipaddr'];
+
+				if (isset($ded['ip'][kn_ip_norm($ip)])) {
+					continue;
+				}
+
+				if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
+					$list['v4'][(string)$r['nname']] = $ip;
+				} elseif (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+					$list['v6'][(string)$r['nname']] = $ip;
 				}
 			}
 
-			// the first one by name (eth0-v6 before eth0-v6-1)
-			ksort($v6, SORT_NATURAL);
-			$cache[$s] = $v6 ? ipv6_expand(reset($v6)) : '';
+			// by name: eth0 before eth0-1, eth0-v6 before eth0-v6-1
+			ksort($list['v4'], SORT_NATURAL);
+			ksort($list['v6'], SORT_NATURAL);
+			$cache[$s] = array('v4' => array_values($list['v4']), 'v6' => array_values($list['v6']));
 		}
 
 		return $cache[$s];
 	}
 
+	/** the server's shared public IPv6 for the AAAA records ('' without one) */
+	static function knServerIpv6($syncserver)
+	{
+		$sh = self::knSharedIps($syncserver);
+
+		return $sh['v6'] ? ipv6_expand($sh['v6'][0]) : '';
+	}
+
 	/**
-	 * Every A record of the zone that points to an IPv4 of the server gets an AAAA record
-	 * (same name) to the server's public IPv6: the domain, www, mail, ns1 ... answer on
-	 * IPv6 too. The automatic records are named 'aaaa_kn_<host>'; they follow the server's
-	 * address and go when it has none (or with etc/flag/no-auto-aaaa.flg). An AAAA record
-	 * written by hand for the same name is never touched. Returns true when the zone changed.
+	 * The zone follows the addresses of the server:
+	 * - a client with a dedicated IPv4 (Exclusive Client): every A record pointing to an
+	 *   IPv4 of the server points to it; without one, an A record left on an address given
+	 *   to another client moves to the first shared IPv4;
+	 * - every A record that points to an IPv4 of the server gets an AAAA record (same name)
+	 *   to the client's dedicated IPv6, otherwise the server's shared public IPv6: the
+	 *   domain, www, mail, ns1 ... answer on IPv6 too. The automatic records are named
+	 *   'aaaa_kn_<host>'; they go when there is no IPv6 (or with etc/flag/no-auto-aaaa.flg).
+	 *   An AAAA record written by hand for the same name is never touched.
+	 * Returns true when the zone changed.
 	 */
 	function knSyncAaaa()
 	{
@@ -560,8 +586,45 @@ abstract class Dnsbase extends Lxdb
 			return false;
 		}
 
-		$v6 = file_exists(self::KN_NO_AAAA) ? '' : self::knServerIpv6($this->syncserver);
+		$own = kn_domain_dedicated($this->nname, $this->syncserver);
+		$ded = kn_dedicated_ips($this->syncserver);
+		$shared = self::knSharedIps($this->syncserver);
 		$mine = array_flip((array)self::getIpaddressList($this));
+		$changed = false;
+
+		// A records: the dedicated IPv4, or off another client's address
+		$to4 = '';
+
+		foreach ($this->dns_record_a as $r) {
+			if (($r->ttype !== 'a') || !isset($mine[(string)$r->param])) {
+				continue;
+			}
+
+			$ip = (string)$r->param;
+			$holder = isset($ded['ip'][kn_ip_norm($ip)]) ? $ded['ip'][kn_ip_norm($ip)] : '';
+
+			if ($own['v4'] !== '') {
+				$to4 = $own['v4'];
+			} elseif (($holder !== '') && ($holder !== $own['client']) && $shared['v4']) {
+				$to4 = $shared['v4'][0];
+			} else {
+				continue;
+			}
+
+			if ($ip !== $to4) {
+				$r->param = $to4;
+				$changed = true;
+			}
+		}
+
+		if (file_exists(self::KN_NO_AAAA)) {
+			$v6 = '';
+		} elseif ($own['v6'] !== '') {
+			$v6 = ipv6_expand($own['v6']);
+		} else {
+			$v6 = self::knServerIpv6($this->syncserver);
+		}
+
 		$manual = array();
 		$want = array();
 
@@ -578,8 +641,6 @@ abstract class Dnsbase extends Lxdb
 				}
 			}
 		}
-
-		$changed = false;
 
 		foreach ($this->dns_record_a as $k => $r) {
 			if ((strpos((string)$k, 'aaaa_kn_') === 0) && !isset($want[(string)$r->hostname])) {

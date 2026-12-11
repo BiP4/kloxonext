@@ -30,6 +30,9 @@ $globalspath = "/opt/configs/apache/conf/globals";
 $sslpath = "/home/kloxo/ssl";
 $kloxopath = "/usr/local/lxlabs/kloxo";
 
+// KloxoNext - the client's dedicated IPv4 / IPv6, only where Apache faces the Internet
+$knded = (isset($knded) && !$reverseproxy && (($webcache === 'none') || (!$webcache))) ? $knded : null;
+
 if ($reverseproxy) {
 	$ports[] = '30080';
 	$ports[] = '30443';
@@ -276,7 +279,7 @@ foreach ($certnamelist as $ip => $certname) {
 ?>
 
 ## cp for '<?=$domainname;?>'
-<VirtualHost ${ip}:<?=$portlist[$count];?> >
+<VirtualHost <?=kn_apache_vhost($knded, $portlist[$count]);?> >
 <?php
 		//	if ($disable_pagespeed) {
 ?>
@@ -433,7 +436,7 @@ foreach ($certnamelist as $ip => $certname) {
 
 
 ## stats for '<?=$domainname;?>'
-<VirtualHost ${ip}:<?=$portlist[$count];?> >
+<VirtualHost <?=kn_apache_vhost($knded, $portlist[$count]);?> >
 <?php
 		//	if ($disable_pagespeed) {
 ?>
@@ -674,7 +677,7 @@ foreach ($certnamelist as $ip => $certname) {
 ?>
 
 ## webmail for '<?=$domainname;?>'
-<VirtualHost ${ip}:<?=$portlist[$count];?> >
+<VirtualHost <?=kn_apache_vhost($knded, $portlist[$count]);?> >
 <?php
 		//	if ($disable_pagespeed) {
 ?>
@@ -744,7 +747,7 @@ foreach ($certnamelist as $ip => $certname) {
 ?>
 
 ## webmail for '<?=$domainname;?>'
-<VirtualHost ${ip}:<?=$portlist[$count];?> >
+<VirtualHost <?=kn_apache_vhost($knded, $portlist[$count]);?> >
 <?php
 		//	if ($disable_pagespeed) {
 ?>
@@ -1281,7 +1284,7 @@ foreach ($certnamelist as $ip => $certname) {
 ?>
 
 ## web for redirect '<?=$redirdomainname;?>'
-<VirtualHost ${ip}:<?=$portlist[$count];?> >
+<VirtualHost <?=kn_apache_vhost($knded, $portlist[$count]);?> >
 <?php
 			//	if ($disable_pagespeed) {
 ?>
@@ -1362,7 +1365,7 @@ foreach ($certnamelist as $ip => $certname) {
 ?>
 
 ## webmail for parked '<?=$parkdomainname;?>'
-<VirtualHost ${ip}:<?=$portlist[$count];?> >
+<VirtualHost <?=kn_apache_vhost($knded, $portlist[$count]);?> >
 <?php
 					if ($disable_pagespeed) {
 ?>
@@ -1547,7 +1550,7 @@ foreach ($certnamelist as $ip => $certname) {
 ?>
 
 ## webmail for redirect '<?=$redirdomainname;?>'
-<VirtualHost ${ip}:<?=$portlist[$count];?> >
+<VirtualHost <?=kn_apache_vhost($knded, $portlist[$count]);?> >
 <?php
 				//	if ($disable_pagespeed) {
 ?>

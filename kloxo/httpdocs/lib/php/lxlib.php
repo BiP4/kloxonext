@@ -719,6 +719,241 @@ function kn_server_addresses()
 	return $out;
 }
 
+/** KloxoNext - one spelling per address (IPv6 compressed, lower case) */
+function kn_ip_norm($ip)
+{
+	$b = @inet_pton(trim((string)$ip));
+
+	return ($b === false) ? trim((string)$ip) : inet_ntop($b);
+}
+
+/**
+ * KloxoNext - the addresses given to a client (Server > IP Addresses > Exclusive Client).
+ * Its domains use only them (websites, DNS records, outgoing mail) and no other domain
+ * does. One IPv4 and / or one IPv6 per client (the first by interface name); for the
+ * family without a dedicated address the client uses the shared ones.
+ *   client => array(name => array('v4' => ip|'', 'v6' => ip|''))
+ *   ip     => array(normalised ip => client)   every address given to a client
+ */
+function kn_dedicated_ips($syncserver = null, $fresh = false)
+{
+	static $cache = array();
+
+	$s = $syncserver ? $syncserver : 'localhost';
+
+	if (!$fresh && isset($cache[$s])) {
+		return $cache[$s];
+	}
+
+	$out = array('client' => array(), 'ip' => array());
+
+	try {
+		$db = new Sqlite(null, 'ipaddress');
+		$rows = (array)$db->getRowsWhere("syncserver = '" . kn_sql_escape($s) . "'", array('nname', 'ipaddr', 'clientname'));
+	} catch (Exception $e) {
+		$rows = array();
+	}
+
+	usort($rows, function ($a, $b) {
+		return strnatcmp((string)$a['nname'], (string)$b['nname']);
+	});
+
+	foreach ($rows as $r) {
+		$c = trim((string)$r['clientname']);
+		$ip = trim((string)$r['ipaddr']);
+
+		if (($c === '') || ($c === '--unassigned--') || !filter_var($ip, FILTER_VALIDATE_IP)) {
+			continue;
+		}
+
+		$fam = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? 'v4' : 'v6';
+		$out['ip'][kn_ip_norm($ip)] = $c;
+
+		if (!isset($out['client'][$c])) {
+			$out['client'][$c] = array('v4' => '', 'v6' => '');
+		}
+
+		if ($out['client'][$c][$fam] === '') {
+			$out['client'][$c][$fam] = $ip;
+		}
+	}
+
+	return $cache[$s] = $out;
+}
+
+/**
+ * KloxoNext - the dedicated addresses a domain uses: those of its client or, when the
+ * client has none, of the reseller above it. array('client' => owner|'', 'v4' => , 'v6' => )
+ */
+function kn_domain_dedicated($domain, $syncserver = null)
+{
+	$ded = kn_dedicated_ips($syncserver);
+	$none = array('client' => '', 'v4' => '', 'v6' => '');
+
+	if (!$ded['client']) {
+		return $none;
+	}
+
+	try {
+		$row = (new Sqlite(null, 'domain'))->getRowsWhere("nname = '" . kn_sql_escape($domain) . "'", array('parent_clname'));
+		$owner = isset($row[0]['parent_clname']) ? (string)$row[0]['parent_clname'] : '';
+		$cdb = new Sqlite(null, 'client');
+
+		for ($i = 0; ($i < 8) && (strpos($owner, 'client-') === 0); $i++) {
+			$c = substr($owner, 7);
+
+			if (isset($ded['client'][$c])) {
+				return array('client' => $c) + $ded['client'][$c];
+			}
+
+			$row = $cdb->getRowsWhere("nname = '" . kn_sql_escape($c) . "'", array('parent_clname'));
+			$owner = isset($row[0]['parent_clname']) ? (string)$row[0]['parent_clname'] : '';
+		}
+	} catch (Exception $e) {
+		// no database (slave): the shared addresses
+	}
+
+	return $none;
+}
+
+/**
+ * KloxoNext - nginx 'listen' lines of a domain with dedicated addresses: the lines of the
+ * shared include, bound to the client's IPv4 / IPv6 (a family without one stays shared).
+ */
+function kn_listen_dedicated($file, $v4, $v6)
+{
+	$out = '';
+
+	foreach ((array)@file($file, FILE_IGNORE_NEW_LINES) as $l) {
+		if ($v6 && preg_match('/^(\s*listen\s+)\[::\]:(\d+)(.*)$/', $l, $m)) {
+			$l = "{$m[1]}[{$v6}]:{$m[2]}{$m[3]}";
+		} elseif ($v4 && preg_match('/^(\s*listen\s+)(\d+)(\s.*|;.*)$/', $l, $m)) {
+			$l = "{$m[1]}{$v4}:{$m[2]}{$m[3]}";
+		}
+
+		$out .= "\t" . trim($l) . "\n";
+	}
+
+	return $out;
+}
+
+/**
+ * KloxoNext - the shared 'listen' lines of the families a domain has a dedicated address
+ * for ('' when none, or for a backend behind a proxy)
+ */
+function kn_listen_shared($file, $ded)
+{
+	if (!is_array($ded) || !is_readable($file) || !preg_match('/listen\s+(80|443)\b/', (string)file_get_contents($file))) {
+		return '';
+	}
+
+	$out = '';
+	$any = false;
+
+	foreach ((array)file($file, FILE_IGNORE_NEW_LINES) as $l) {
+		if (preg_match('/^\s*listen\s+\[::\]:/', $l)) {
+			if (empty($ded['v6'])) {
+				continue;
+			}
+
+			$any = true;
+		} elseif (preg_match('/^\s*listen\s+\d+/', $l)) {
+			if (empty($ded['v4'])) {
+				continue;
+			}
+
+			$any = true;
+		}
+
+		if (trim($l) !== '') {
+			$out .= "\t" . trim($l) . "\n";
+		}
+	}
+
+	return $any ? $out : '';
+}
+
+/**
+ * KloxoNext - nginx default server of every dedicated address: a name that is not one of
+ * the client's domains gets nothing there (421, no TLS handshake). Written only where nginx
+ * faces the Internet (port 80 in listen_nonssl.conf). Returns true when the file changed.
+ */
+function kn_nginx_dedicated_defaults($syncserver = 'localhost')
+{
+	$dir = '/opt/configs/nginx/conf/domains';
+	$file = "{$dir}/__kn_dedicated.conf";
+	$g = '/opt/configs/nginx/conf/globals';
+	$front = is_dir($dir) && preg_match('/listen\s+80\b/', (string)@file_get_contents(getLinkCustomfile($g, 'listen_nonssl.conf')));
+	$http2 = (strpos((string)@file_get_contents(getLinkCustomfile($g, 'listen_ssl.conf')), 'http2') !== false);
+
+	$body = '';
+
+	if ($front) {
+		foreach (kn_dedicated_ips($syncserver, true)['client'] as $c => $a) {
+			$l = '';
+
+			foreach (array('v4' => '%s', 'v6' => '[%s]') as $f => $fmt) {
+				if (!empty($a[$f])) {
+					$ip = sprintf($fmt, $a[$f]);
+					$l .= "\tlisten {$ip}:80 default_server;\n\tlisten {$ip}:443 ssl" . ($http2 ? ' http2' : '') . " default_server;\n";
+				}
+			}
+
+			if ($l !== '') {
+				$body .= "\n## dedicated to client '{$c}': only its domains answer here\nserver {\n{$l}\n\tserver_name _;\n\tssl_reject_handshake on;\n\treturn 421;\n}\n";
+			}
+		}
+	}
+
+	$content = ($body === '') ? '' : "### generated by KloxoNext (/script/mail-ips) - do not edit\n{$body}";
+
+	if ($content === '') {
+		if (!file_exists($file)) {
+			return false;
+		}
+
+		@unlink($file);
+
+		return true;
+	}
+
+	if ((string)@file_get_contents($file) === $content) {
+		return false;
+	}
+
+	file_put_contents($file, $content);
+
+	return true;
+}
+
+/** KloxoNext - the listen include of a domain's nginx server block (dedicated addresses inline) */
+function kn_listen_include($file, $ded)
+{
+	// only the public front (80 / 443): a backend behind a proxy keeps listening everywhere
+	if (is_array($ded) && (!empty($ded['v4']) || !empty($ded['v6'])) && is_readable($file)
+		&& preg_match('/listen\s+(80|443)\b/', (string)file_get_contents($file))) {
+		return "# dedicated to client '" . $ded['client'] . "'\n" . kn_listen_dedicated($file, $ded['v4'], $ded['v6']);
+	}
+
+	return "include '{$file}';\n";
+}
+
+/**
+ * KloxoNext - the addresses of an Apache <VirtualHost> of a domain with dedicated
+ * addresses ('${ip}:port' otherwise). Apache serves a connection only from the vhosts
+ * naming its address when there are any, so no other domain answers on them; the family
+ * without a dedicated address stays on '*'.
+ */
+function kn_apache_vhost($ded, $port)
+{
+	if (!is_array($ded) || (empty($ded['v4']) && empty($ded['v6']))) {
+		return '${ip}:' . $port;
+	}
+
+	return (!empty($ded['v4']) ? "{$ded['v4']}:{$port}" : "*:{$port}") . ' '
+		. (!empty($ded['v6']) ? "[{$ded['v6']}]:{$port}" : "*:{$port}");
+}
+
 /**
  * KloxoNext - work to do once the request has saved everything. PHP-FPM runs
  * shutdown functions in '/', while the panel code uses paths relative to httpdocs

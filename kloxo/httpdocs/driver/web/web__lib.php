@@ -106,6 +106,7 @@ class web__ extends lxDriverClass
 		$input['dirindex'] = $this->getDirIndex();
 		$input['certnamelist'] = ($this->getSslCertNameList()) ?
 			$this->getSslCertNameList() : $this->getSslCertNameList('*');
+		$input['knded'] = isset($this->main->__var_kn_dedicated) ? $this->main->__var_kn_dedicated : null;
 
 		$input['stats'] = $this->getStats();
 		$input['wwwredirect'] = $this->getWwwRedirect();
@@ -169,7 +170,13 @@ class web__ extends lxDriverClass
 
 		$st = "/home/kloxo/httpd/default/{$input['domainname']}";
 
-		if (!file_exists($st)) {
+		// KloxoNext - the default server answers any name through this link: a domain on
+		// dedicated addresses must not be served on the shared ones
+		if (!empty($input['knded']['v4']) || !empty($input['knded']['v6'])) {
+			if (is_link($st)) {
+				@unlink($st);
+			}
+		} elseif (!file_exists($st)) {
 			lxfile_symlink($input['rootpath'], $st);
 		}
 	}

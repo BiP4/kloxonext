@@ -4,6 +4,19 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
 
 ## 2026-12-11
 
+### Dedicated IPv4 / IPv6 per client
+- *Exclusive Client* gives an address to one client: one IPv4 and one IPv6 at most (a second
+  of the same family is refused); a reseller's addresses also serve its customers.
+- Its domains use only them: A / AAAA records, nginx `listen` on the dedicated addresses (their
+  names refused on the shared ones with 421 / no TLS handshake, a default server on each
+  dedicated address for other names), Apache vhosts on them, outgoing mail through a Postfix
+  transport bound to them (`kn_dedN`, sender map `kn_sender_ip`).
+- The family without a dedicated address keeps the shared ones; the domains of other clients
+  move off a dedicated address.
+- IPv6 for every domain's mail: `smtp_bind_address6` (first shared public IPv6) next to the
+  IPv4 rotation; addresses given to clients are left out of the rotation.
+- Applied by `sh /script/mail-ips` (run by the panel after the change, cleanup, daily, re-read).
+
 ### DNS - IPv6 (AAAA) for every domain
 - Every A record of a domain that points to an IPv4 of the server gets an AAAA record to the
   server's public IPv6 (the domain, www, mail, ns1/ns2, ftp, cp, stats ...). New domains get

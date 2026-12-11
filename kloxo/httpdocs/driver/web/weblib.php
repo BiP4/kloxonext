@@ -481,6 +481,9 @@ class Web extends Lxdb
 
 		$syncserver = ($this->syncserver) ? $this->syncserver : 'localhost';
 		$this->__syncserver = $syncserver;
+
+		// KloxoNext - the client's dedicated IPv4 / IPv6: its sites answer only there
+		$this->__var_kn_dedicated = kn_domain_dedicated($this->nname, $syncserver);
 		$string = "syncserver = '{$syncserver}'";
 
 	//	$mydb = new Sqlite($this->__masterserver, 'ipaddress');

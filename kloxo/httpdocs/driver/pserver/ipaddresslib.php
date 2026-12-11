@@ -319,7 +319,7 @@ class Ipaddress extends Lxdb
 		}
 
 		if ($subaction === 'exclusive') {
-			return $param;
+			return $this->knExclusive($param);
 		}
 
 		$param['ipaddr'] = trim($param['ipaddr']);
@@ -327,6 +327,44 @@ class Ipaddress extends Lxdb
 		$param['netmask'] = trim($param['netmask']);
 
 		self::VerifyString($this->getParentO(), $param);
+
+		return $param;
+	}
+
+	/**
+	 * KloxoNext - an address given to a client (or back to everybody). A client holds one
+	 * IPv4 and one IPv6 at most; its domains then use only them - websites, DNS records,
+	 * outgoing mail - which /script/mail-ips applies once the change is saved.
+	 */
+	function knExclusive($param)
+	{
+		global $login;
+
+		$c = trim((string)($param['clientname'] ?? ''));
+
+		if (($c === '--unassigned--') || ($c === 'Unassigned')) {
+			$c = '';
+		}
+
+		if ($c !== '') {
+			$v4 = (bool)filter_var($this->ipaddr, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4);
+			$ded = kn_dedicated_ips($this->syncserver, true);
+			$held = isset($ded['client'][$c]) ? $ded['client'][$c][$v4 ? 'v4' : 'v6'] : '';
+
+			if (($held !== '') && (kn_ip_norm($held) !== kn_ip_norm($this->ipaddr))) {
+				throw new lxException($login->getThrow('client_has_dedicated_ip'), '', "{$c}: {$held}");
+			}
+
+			if (!$v4 && !filter_var($this->ipaddr, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+				throw new lxException($login->getThrow('invalid_ipaddress'), '', $this->ipaddr);
+			}
+		}
+
+		$param['clientname'] = $c;
+
+		kn_register_shutdown(function () {
+			exec_with_all_closed("sh /script/mail-ips --nolog=yes >/dev/null 2>&1 &");
+		});
 
 		return $param;
 	}

@@ -1,5 +1,8 @@
 <?php
 
+// KloxoNext - the client's dedicated IPv4 / IPv6 (kn_domain_dedicated), if any
+$knded = isset($knded) ? $knded : null;
+
 //exec("rpm -qa|grep nginx|grep pagespeed", $out, $ret);
 
 $nginx_pagespeed_ready = false;
@@ -218,7 +221,7 @@ foreach ($certnamelist as $ip => $certname) {
 server {
 	#disable_symlinks if_not_owner;
 
-	include '<?=getLinkCustomfile($globalspath, "{$listen}.conf");?>';
+	<?=kn_listen_include(getLinkCustomfile($globalspath, "{$listen}.conf"), $knded);?>
 
 	include '<?=$gzip_base_conf;?>';
 
@@ -267,7 +270,7 @@ server {
 server {
 	#disable_symlinks if_not_owner;
 
-	include '<?=getLinkCustomfile($globalspath, "{$listen}.conf");?>';
+	<?=kn_listen_include(getLinkCustomfile($globalspath, "{$listen}.conf"), $knded);?>
 
 	include '<?=$gzip_base_conf;?>';
 
@@ -328,7 +331,7 @@ server {
 server {
 	#disable_symlinks if_not_owner;
 
-	include '<?=getLinkCustomfile($globalspath, "{$listen}.conf");?>';
+	<?=kn_listen_include(getLinkCustomfile($globalspath, "{$listen}.conf"), $knded);?>
 
 	include '<?=$gzip_base_conf;?>';
 
@@ -403,7 +406,7 @@ server {
 		}
 ?>
 
-	include '<?=getLinkCustomfile($globalspath, "{$listen}.conf");?>';
+	<?=kn_listen_include(getLinkCustomfile($globalspath, "{$listen}.conf"), $knded);?>
 <?php
 	//	if ((!$reverseproxy) || ($webselected === 'front-end')) {
 ?>
@@ -715,7 +718,7 @@ server {
 server {
 	#disable_symlinks if_not_owner;
 
-	include '<?=getLinkCustomfile($globalspath, "{$listen}.conf");?>';
+	<?=kn_listen_include(getLinkCustomfile($globalspath, "{$listen}.conf"), $knded);?>
 <?php
 				//	if ((!$reverseproxy) || ($webselected === 'front-end')) {
 ?>
@@ -803,7 +806,7 @@ server {
 server {
 	#disable_symlinks if_not_owner;
 
-	include <?=getLinkCustomfile($globalspath, "{$listen}.conf");?>;
+	<?=kn_listen_include(getLinkCustomfile($globalspath, "{$listen}.conf"), $knded);?>
 <?php
 	//	if ((!$reverseproxy) || ($webselected === 'front-end')) {
 ?>
@@ -879,7 +882,7 @@ server {
 server {
 	#disable_symlinks if_not_owner;
 
-	include '<?=getLinkCustomfile($globalspath, "{$listen}.conf");?>';
+	<?=kn_listen_include(getLinkCustomfile($globalspath, "{$listen}.conf"), $knded);?>
 
 	include '<?=$gzip_base_conf;?>';
 
@@ -945,7 +948,7 @@ server {
 server {
 	#disable_symlinks if_not_owner;
 
-	include '<?=getLinkCustomfile($globalspath, "{$listen}.conf");?>';
+	<?=kn_listen_include(getLinkCustomfile($globalspath, "{$listen}.conf"), $knded);?>
 
 	include '<?=$gzip_base_conf;?>';
 
@@ -1000,6 +1003,39 @@ server {
 		}
 
 		$count++;
+	}
+}
+
+// KloxoNext - on the shared addresses the names of a domain with dedicated ones are refused
+// (the default server would pass them on to the backend)
+if (is_array($knded) && (!empty($knded['v4']) || !empty($knded['v6']))) {
+	foreach (array('listen_nonssl', 'listen_ssl') as $kl) {
+		$klines = kn_listen_shared(getLinkCustomfile($globalspath, "{$kl}.conf"), $knded);
+
+		if ($klines === '') {
+			continue;
+		}
+?>
+
+## '<?=$domainname;?>' only on its dedicated addresses
+server {
+<?=$klines;?>
+
+	server_name <?=$serveralias;?>
+
+		cp.<?=$domainname;?> webmail.<?=$domainname;?> mail.<?=$domainname;?> stats.<?=$domainname;?>;
+<?php
+		if ($kl === 'listen_ssl') {
+?>
+
+	ssl_reject_handshake on;
+<?php
+		}
+?>
+
+	return 421;
+}
+<?php
 	}
 }
 ?>
