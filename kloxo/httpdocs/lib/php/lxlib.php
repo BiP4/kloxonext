@@ -1021,10 +1021,23 @@ function kn_register_shutdown($fn)
  */
 function kn_script_run($script, $args, &$ok = null)
 {
+	$ok = false;
+
+	if (!preg_match('/^[a-z0-9][a-z0-9_-]*$/', (string)$script)) {
+		return array('ERROR=invalid script name');
+	}
+
 	$cmd = "sh /script/{$script}";
 
 	foreach ((array)$args as $a) {
-		$cmd .= " " . escapeshellarg((string)$a);
+		// a value from a form never becomes an option of the script ('-x', '--all')
+		$a = preg_replace('/^-+/', '', (string)$a);
+
+		if (strpos($a, "\0") !== false) {
+			return array('ERROR=invalid argument');
+		}
+
+		$cmd .= " " . escapeshellarg($a);
 	}
 
 	$out = array();
