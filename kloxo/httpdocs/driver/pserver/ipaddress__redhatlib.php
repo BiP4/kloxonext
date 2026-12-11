@@ -140,30 +140,8 @@ class Ipaddress__Redhat extends LxDriverclass
 
 	static function getCurrentIps()
 	{
-		// KloxoNext - devices come from the running kernel ('ip -j addr'), so it
-		// works with ifcfg files, NetworkManager keyfiles and Ubuntu netplan alike.
-		$result = array();
-
-		foreach (self::ip_json('addr show scope global') as $if) {
-			if (!isset($if['ifname']) || $if['ifname'] === 'lo') {
-				continue;
-			}
-
-			foreach ((array)$if['addr_info'] as $ai) {
-				if (($ai['family'] ?? '') !== 'inet') {
-					continue;
-				}
-
-				// secondary addresses keep their label (eth0:1) -> 'eth0-1'
-				$dev = !empty($ai['label']) ? $ai['label'] : $if['ifname'];
-				$res = self::get_network_data($dev);
-				$res['devname'] = str_replace(':', '-', $res['devname']);
-
-				$result[] = $res;
-			}
-		}
-
-		return $result;
+		// KloxoNext - every public IPv4 / IPv6 of the interfaces, one row per address
+		return Ipaddress::knSystemIps();
 	}
 
 	/** @return array decoded output of 'ip -j <args>' */

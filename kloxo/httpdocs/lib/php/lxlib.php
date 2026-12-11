@@ -684,6 +684,42 @@ function myPcntl_fork()
 }
 
 /**
+ * KloxoNext - the addresses of the server's interfaces ('ip -j addr', scope global):
+ *   [['if' => eth0, 'family' => 4|6, 'ip' => ..., 'prefix' => 24, 'public' => bool], ...]
+ * Loopback, container / VM bridges, and temporary (privacy) or deprecated IPv6 addresses
+ * are left out. 'public': not a private, reserved, link-local or unique-local address.
+ */
+function kn_server_addresses()
+{
+	$skip = '/^(lo|docker\d*|br-|virbr|veth|lxc|lxd|cni|flannel|kube|vnet|tap|podman|cali|weave)/';
+	$public = FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE;
+	$out = array();
+
+	foreach ((array)json_decode((string)shell_exec("ip -j addr show scope global 2>/dev/null"), true) as $if) {
+		if (empty($if['ifname']) || preg_match($skip, $if['ifname'])) {
+			continue;
+		}
+
+		foreach ((array)($if['addr_info'] ?? array()) as $ai) {
+			$fam = ($ai['family'] ?? '') === 'inet6' ? 6 : ((($ai['family'] ?? '') === 'inet') ? 4 : 0);
+			$ip = (string)($ai['local'] ?? '');
+
+			if (!$fam || ($ip === '') || !empty($ai['temporary']) || !empty($ai['deprecated'])) {
+				continue;
+			}
+
+			$isPublic = (bool)filter_var($ip, FILTER_VALIDATE_IP, (($fam === 6) ? FILTER_FLAG_IPV6 : FILTER_FLAG_IPV4) | $public)
+				&& !preg_match('/^(fe80|fc|fd)/i', $ip);
+
+			$out[] = array('if' => $if['ifname'], 'label' => (string)($ai['label'] ?? ''), 'family' => $fam, 'ip' => $ip,
+				'prefix' => (int)($ai['prefixlen'] ?? 0), 'public' => $isPublic);
+		}
+	}
+
+	return $out;
+}
+
+/**
  * KloxoNext - work to do once the request has saved everything. PHP-FPM runs
  * shutdown functions in '/', while the panel code uses paths relative to httpdocs
  * ('../file/...', class autoloading): the hook gets the request's directory back.

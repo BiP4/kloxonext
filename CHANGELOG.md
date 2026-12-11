@@ -2,6 +2,21 @@
 
 All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCommunity/kloxo).
 
+## 2026-12-11
+
+### IP addresses of the server
+- *Re-read IP Addresses* lists every public IPv4 and IPv6 address of the interfaces, each
+  with its own name (`eth0`, `eth0-1`, ..., `eth0-v6`), prefix and gateway. Before, every
+  address of one interface was named after it and they overwrote each other (only one was
+  kept), IPv6 was never read, and private addresses were listed. Private, reserved,
+  link-local, unique-local, temporary / deprecated IPv6 and container / VM bridge addresses
+  are left out; a server without any public IPv4 (behind NAT) keeps its private IPv4.
+- Ubuntu: the addresses are read the same way as on EL (`/etc/network/interfaces`, read
+  before, is not used by current releases).
+- DNS templates and the IPs given to clients for their sites stay IPv4 (A records,
+  `IP:port`); IPv6 goes into the SPF records. After a re-read the SPF records and the
+  outgoing mail IPs follow.
+
 ## 2026-12-03
 
 ### MySQL Databases page

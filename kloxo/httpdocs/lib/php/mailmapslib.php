@@ -539,8 +539,6 @@ final class KnMail
 	public static function serverIps()
 	{
 		$out = array('send' => array(), 'spf4' => array(), 'spf6' => array(), 'local4' => array());
-		$skip = '/^(lo|docker\d*|br-|virbr|veth|lxc|lxd|cni|flannel|kube|vnet|tap|podman|cali|weave)/';
-		$public = FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE;
 		$exclude = self::outgoingExclude();
 
 		$nat = array();
@@ -553,18 +551,11 @@ final class KnMail
 			}
 		}
 
-		$lines = array();
-		exec("ip -o addr show scope global 2>/dev/null", $lines);
+		foreach (kn_server_addresses() as $a) {
+			$ip = $a['ip'];
 
-		foreach ($lines as $l) {
-			if (!preg_match('/^\d+:\s+(\S+?)(?:@\S+)?\s+(inet6?)\s+([0-9a-fA-F:.]+)\//', $l, $m) || preg_match($skip, $m[1])) {
-				continue;
-			}
-
-			$ip = $m[3];
-
-			if ($m[2] === 'inet6') {
-				if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 | $public) && !preg_match('/^fe80:/i', $ip)) {
+			if ($a['family'] === 6) {
+				if ($a['public']) {
 					$out['spf6'][$ip] = $ip;
 				}
 
@@ -575,7 +566,7 @@ final class KnMail
 
 			if (isset($nat[$ip])) {
 				$pub = $nat[$ip];
-			} elseif (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | $public)) {
+			} elseif ($a['public']) {
 				$pub = $ip;
 			} else {
 				continue;

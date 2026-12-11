@@ -78,7 +78,7 @@ class Mmail extends Lxdb
 
 		// no public address seen (a server behind NAT without a map): the panel's IP list
 		if (!$out) {
-			foreach ((array)Dnsbase::getIpaddressList($domain) as $ip) {
+			foreach ((array)Dnsbase::getIpaddressList($domain, true) as $ip) {
 				$out[] = (strpos($ip, ':') !== false) ? "ip6:{$ip}" : "ip4:{$ip}";
 			}
 		}

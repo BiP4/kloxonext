@@ -67,11 +67,14 @@ function getstring($devname, $ipaddress, $network, $broadcast, $gateway , $netma
 
 static function listSystemIps($machinename)
 {
-	$result = self::getCurrentIps();
-	$res = ipaddress::listSystemIps($result);
-	foreach($res as $r) {
+	// KloxoNext - the same reading as on EL (netplan / NetworkManager / ifupdown alike):
+	// /etc/network/interfaces is not used by current Ubuntu releases
+	$res = ipaddress::fixstatus(Ipaddress::knSystemIps());
+
+	foreach ((array)$res as $r) {
 		ipaddress::copyCertificate($r['devname'], $machinename);
 	}
+
 	return $res;
 }
 

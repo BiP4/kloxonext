@@ -733,7 +733,8 @@ abstract class ClientCore extends Resourcecore
 			foreach($iplist as $ip) {
 				$ipaddr = trim($ip->ipaddr);
 
-				if (!$ipaddr) {
+				// KloxoNext - IPv6 addresses are listed for the server, not given to sites
+				if (!$ipaddr || !filter_var($ipaddr, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
 					continue;
 				}
 

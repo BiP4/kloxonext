@@ -1195,6 +1195,9 @@ STRIN;
 			$obj->write();
 			$obj->dbaction = 'clean';
 		}
+
+		// KloxoNext - the SPF records and the outgoing mail IPs follow the new list
+		exec_with_all_closed("sh /script/mail-ips --nolog=yes >/dev/null 2>&1 &");
 	}
 
 	function fixInitialSsl($obj)

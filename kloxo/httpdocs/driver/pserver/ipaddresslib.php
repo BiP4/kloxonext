@@ -685,6 +685,66 @@ class Ipaddress extends Lxdb
 		return $ret;
 	}
 
+	/**
+	 * KloxoNext - the IP addresses of the server for the panel: every public IPv4 and IPv6
+	 * of its interfaces (kn_server_addresses), one row each. Without any public IPv4 (a
+	 * server behind NAT) its private IPv4 addresses are listed, so web and DNS keep one.
+	 * Every address gets its own name: eth0, eth0-1, ... and eth0-v6, eth0-v6-1, ... (they
+	 * all were 'eth0' before, and the rows of one interface overwrote each other).
+	 */
+	static function knSystemIps()
+	{
+		$all = kn_server_addresses();
+		$pub4 = array_filter($all, function ($a) { return ($a['family'] === 4) && $a['public']; });
+
+		$gw = array(4 => array(), 6 => array());
+
+		foreach (array(4 => '', 6 => '-6 ') as $fam => $opt) {
+			foreach ((array)json_decode((string)shell_exec("ip {$opt}-j route show default 2>/dev/null"), true) as $r) {
+				if (!empty($r['dev']) && !empty($r['gateway']) && !isset($gw[$fam][$r['dev']])) {
+					$gw[$fam][$r['dev']] = $r['gateway'];
+				}
+			}
+		}
+
+		$used = array();
+		$out = array();
+
+		foreach ($all as $a) {
+			if (!$a['public'] && !(($a['family'] === 4) && !$pub4)) {
+				continue;
+			}
+
+			// a label (eth0:1) keeps its old name, otherwise the next free one
+			$base = ($a['family'] === 6) ? "{$a['if']}-v6" : $a['if'];
+			$name = (($a['family'] === 4) && ($a['label'] !== '') && ($a['label'] !== $a['if'])) ? str_replace(':', '-', $a['label']) : $base;
+
+			for ($n = 1; isset($used[$name]); $n++) {
+				$name = "{$base}-{$n}";
+			}
+
+			$used[$name] = true;
+
+			if ($a['family'] === 4) {
+				$mask = long2ip($a['prefix'] ? (-1 << (32 - $a['prefix'])) & 0xFFFFFFFF : 0);
+			} else {
+				$mask = "/{$a['prefix']}";
+			}
+
+			$out[] = array(
+				'devname' => $name,
+				'ipaddr' => $a['ip'],
+				'netmask' => $mask,
+				'gateway' => isset($gw[$a['family']][$a['if']]) ? $gw[$a['family']][$a['if']] : null,
+				'status' => 'yes',
+				'itype' => ($a['family'] === 6) ? 'IPv6' : 'IPv4',
+				'userctl' => null, 'peerdns' => null, 'ipv6init' => null, 'bproto' => null,
+			);
+		}
+
+		return $out;
+	}
+
 	static function fixstatus($result)
 	{
 		$i = 0;

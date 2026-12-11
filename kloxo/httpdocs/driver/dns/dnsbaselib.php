@@ -696,11 +696,18 @@ abstract class Dnsbase extends Lxdb
 		return $alist;
 	}
 
-	static function getIpaddressList($parent)
+	// KloxoNext - IPv4 only by default (the templates write A records); $all with IPv6 too
+	static function getIpaddressList($parent, $all = false)
 	{
 		$db = new Sqlite($parent->__masterserver, 'ipaddress');
 		$res = $db->getTable(array('ipaddr'));
 		$res = get_namelist_from_arraylist($res, 'ipaddr');
+
+		if (!$all) {
+			$res = array_values(array_filter((array)$res, function ($ip) {
+				return (bool)filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4);
+			}));
+		}
 
 		return $res;
 	}
