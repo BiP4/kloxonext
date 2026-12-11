@@ -35,6 +35,10 @@ Options (passed through to `kloxo/install/setup.sh`):
 
 The panel listens on `https://<server>:7777` and `http://<server>:7778`.
 
+Or from the RPM package (AlmaLinux / Rocky 9 and 10): `dnf install <kloxonext rpm>` on a new
+server installs KloxoNext once dnf has finished (`journalctl -fu kloxonext-setup`; the admin
+password is in `/var/log/kloxonext-setup.log`).
+
 The installer opens the ports of the services it sets up in the server firewall and switches
 it on (firewalld on AlmaLinux/Rocky, ufw on Ubuntu, CSF when installed): web 80/443, FTP 20/21
 plus the pure-ftpd passive range (45000-65000), mail 25/465/587/110/143/993/995, DNS 53 TCP/UDP,
@@ -80,8 +84,10 @@ panel (`/etc/dnf/dnf.conf`, `/etc/yum.conf`) hides it: `dnf install --disableexc
 * **Panel** – PHP 8.4 (`/opt/php84s`, `lxphp.exe`). Where 8.4 is not packaged (Ubuntu 26.04)
   the oldest available branch newer than 8.4 is used.
 * **Websites** – every installed branch is available as `phpXYm`; the per-domain
-  *PHP Selected* option works as before. The default *php* branch always follows the
-  newest PHP installed on the server.
+  *PHP Selected* option works as before. The default *php* branch follows the newest PHP
+  installed on the server, unless one is chosen (`sh /script/php-branch-installer 80`: it
+  stays the default through PHP updates; without a branch it follows the newest again).
+  A server migrated from Kloxo Next Generation keeps the PHP its sites ran on.
 * **Third-party apps served by the panel** (phpMyAdmin) run in their own php-fpm pool
   (`kloxo-apps`, user `lxlabs`) on the newest installed PHP.
 
@@ -92,7 +98,7 @@ so every Kloxo driver, template and script keeps its historical paths.
 |-------------------------------------------|-------------------------------------------------|
 | `sh /script/phpm-installer php85m`        | add a PHP branch for websites                   |
 | `sh /script/phpm-remover php81m --purge`  | remove a branch                                 |
-| `sh /script/php-branch-installer 85`      | choose the default *php* branch                 |
+| `sh /script/php-branch-installer 85`      | choose (pin) the default *php* branch           |
 | `sh /script/phpm-updater`                 | update all PHP packages and refresh the layouts |
 
 ## Third-party applications
@@ -117,6 +123,9 @@ sh /script/upcp        # pulls the configured git repository and runs cleanup
 ```
 
 The repository is recorded in `/usr/local/lxlabs/kloxo/etc/conf/update-source.conf`.
+A server installed from the RPM package is updated with `dnf upgrade kloxonext` (the package
+runs cleanup once dnf has finished). `sh /script/cleanup` can be run at any time: it rewrites
+the configuration of every domain and service from the panel database.
 
 ## Interface
 
@@ -124,6 +133,10 @@ The default skin **nexus** is responsive (sidebar navigation that becomes a draw
 has light and dark modes, and keeps every menu entry and permission rule of the original panel.
 It is the only skin: the old *simplicity* and *feather* skins were removed (accounts that used
 them are switched to nexus).
+
+With a client selected, the sidebar holds that client's pages under their usual names
+(Domains, MySQL Databases, Cron Tasks ...) below a *Client: name* header with a link back to
+your own account.
 
 ## Mail
 
@@ -145,8 +158,9 @@ re-applies the whole configuration; it adapts to Dovecot 2.3 (EL) and 2.4 (Ubunt
 ### Outgoing IPs and SPF
 
 Mail leaves from every public IPv4 of the server, one at random per message, and the SPF
-record of every domain lists all public IPv4 / IPv6 addresses (kept up to date by cleanup and
-the daily maintenance). *Mail Server Settings* shows the addresses and excludes some (each
+record of every domain lists all public IPv4 / IPv6 addresses (kept up to date by cleanup, the
+daily maintenance and *Re-read IP Addresses*). New domains get SPF from the start; a domain
+with its own SPF TXT record is left alone. *Mail Server Settings* shows the addresses and excludes some (each
 sending IP needs a reverse DNS name). Behind NAT: `etc/flag/manualoutgoingips.flg` with
 `public:internal` per line. `sh /script/mail-ips --show` shows what is used,
 `sh /script/mail-ips --enable-spf` also switches SPF on for domains without one.
@@ -186,6 +200,24 @@ switched in *Server > Switch Program*; cleanup installs and configures the new o
 Statistics (AWStats) are served on `stats.<domain>`, protected by the domain's stats password
 on every web server. On AlmaLinux/Rocky 10, where EPEL has no package, the official release is
 installed (pinned and checksummed).
+
+## IP addresses
+
+*Server > IP Addresses > Re-read IP Addresses* lists every public IPv4 and IPv6 address of the
+server's interfaces, one row each (`eth0`, `eth0-1`, ..., `eth0-v6`) with its prefix and gateway.
+Private, reserved, link-local, unique-local and temporary IPv6 addresses and container / VM
+bridges are left out; a server without any public IPv4 (behind NAT) keeps its private IPv4.
+The same reading on AlmaLinux / Rocky and Ubuntu. DNS templates and the IPs given to sites stay
+IPv4; after a re-read the SPF records, the AAAA records of the domains and the outgoing mail
+IPs follow.
+
+## Cron tasks
+
+The administrator manages the cron tasks of every client (client page, menu); a client has
+them when its resource plan allows *Cron Manage*. A task is checked before it reaches the
+crontab: the schedule (values in range), the command (one line, its program exists - full path
+or found in the system PATH) and the e-mail of the results; a crontab refused by cron is shown
+as an error. *All Cron Tasks* lists the tasks of every client.
 
 ## Security
 
@@ -242,6 +274,9 @@ creates on it are handled locally.
 ## Other panel pages
 
 * *Server > Services* – the services KloxoNext actually runs, with their real systemd state.
+* *FTP* – the accounts of the panel are Pure-FTPd virtual users (PureDB); the configuration is
+  written by cleanup (passive ports, TLS from *Server > FTP*). Accounts of an older Kloxo known
+  only by their password hash keep their password.
 * *Mail Queue* – list, delete and flush messages (Postfix `postsuper`/`postqueue`).
 * *Traceroute* – installed on demand, readable results.
 * The nexus sidebar is task oriented; every other page of the panel stays under *More*.
@@ -256,6 +291,7 @@ creates on it are handled locally.
 | 4     | Postfix + Dovecot mail driver                                          | done          |
 | 4b    | Apache/lighttpd web drivers on Ubuntu (RHEL paths)                     | done          |
 | 5     | Firewall, custom/reverse DNS zones, Cloudflare DNS, jailed shell, web terminal | done  |
+| 6     | KloxoNG upgrade (RPM), spam filter, DKIM per domain, MySQL users, cron for clients, IPv6 | done |
 
 Not done yet: Hiawatha on Ubuntu.
 
