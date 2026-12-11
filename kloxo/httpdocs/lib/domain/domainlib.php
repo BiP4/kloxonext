@@ -836,6 +836,13 @@ class Domaind extends DomainBase
 		$this->generateDomainKey(true);
 		$this->knDefaultSpf();
 
+		// KloxoNext - the server's public IPv6 next to its IPv4 (AAAA records)
+		$dns = $this->getObject('dns');
+
+		if (is_object($dns)) {
+			$dns->knSyncAaaa();
+		}
+
 	//	exec("sh /script/fixphp --domain={$this->nname}");
 	}
 

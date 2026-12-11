@@ -209,6 +209,8 @@ installed (pinned and checksummed).
 ## DNS
 
 * BIND driver; subdomains live in the parent domain's zone; MX priorities 0-4.
+* IPv6: every A record that points to the server gets an AAAA record to the server's public
+  IPv6 (kept up to date; a hand written AAAA wins; off with `etc/flag/no-auto-aaaa.flg`).
 * **Custom zones** – *Admin > Server > Custom DNS Zones*: permanent zones written by hand (for example
   reverse zones with `$GENERATE`), validated with `named-checkzone` and kept across updates
   (`sh /script/dns-custom list|save|delete|apply`).

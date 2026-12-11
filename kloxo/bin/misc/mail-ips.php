@@ -1,6 +1,7 @@
 <?php
 
-// KloxoNext - mail sent from every public IP of the server, SPF records listing them all.
+// KloxoNext - mail sent from every public IP of the server, SPF records listing them all,
+// AAAA records (the server's public IPv6) next to the A records of the domains.
 //
 //   sh /script/mail-ips                 Postfix rotation + SPF of the domains (changes only)
 //   sh /script/mail-ips --show          what would be used, nothing changed
@@ -35,6 +36,7 @@ if (KnMail::applyOutgoing()) {
 $login->loadAllObjects('client');
 $changed = 0;
 $enabled = 0;
+$aaaa = 0;
 
 foreach ((array)$login->getList('client') as $c) {
 	foreach ((array)$c->getList('domaina') as $d) {
@@ -58,6 +60,20 @@ foreach ((array)$login->getList('client') as $c) {
 			$enabled++;
 		}
 
+		// AAAA records next to the A records of the server's IPv4 (its public IPv6)
+		try {
+			$dns = $domain->getObject('dns');
+
+			if (is_object($dns) && $dns->knSyncAaaa()) {
+				$dns->setUpdateSubaction('domain');
+				$dns->was();
+				$aaaa++;
+				log_cleanup("- IPv6 (AAAA) of {$domain->nname} updated", $nolog);
+			}
+		} catch (Exception $e) {
+			log_cleanup("- IPv6 (AAAA) of {$domain->nname}: " . $e->getMessage(), $nolog);
+		}
+
 		try {
 			if (Mmail::knRefreshSpf($domain)) {
 				$changed++;
@@ -69,4 +85,9 @@ foreach ((array)$login->getList('client') as $c) {
 	}
 }
 
-log_cleanup("- " . ($enabled ? "SPF switched on for {$enabled} domains, " : '') . "{$changed} SPF records updated", $nolog);
+log_cleanup("- " . ($enabled ? "SPF switched on for {$enabled} domains, " : '') . "{$changed} SPF records, {$aaaa} zones with IPv6 (AAAA) updated", $nolog);
+
+// named answers on an address it saw at start: a new IPv6 (ns1 / ns2 AAAA) needs a rescan
+if (trim((string)shell_exec("systemctl is-active named 2>/dev/null")) === 'active') {
+	exec("rndc reconfig >/dev/null 2>&1");
+}

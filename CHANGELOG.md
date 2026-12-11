@@ -4,6 +4,16 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
 
 ## 2026-12-11
 
+### DNS - IPv6 (AAAA) for every domain
+- Every A record of a domain that points to an IPv4 of the server gets an AAAA record to the
+  server's public IPv6 (the domain, www, mail, ns1/ns2, ftp, cp, stats ...). New domains get
+  them when added; the others with cleanup, the daily maintenance and *Re-read IP Addresses*
+  (`sh /script/mail-ips`). They follow the server's address and are removed when it has no
+  public IPv6 (or with `etc/flag/no-auto-aaaa.flg`). An AAAA record written by hand for the
+  same name is never touched.
+- A CNAME the zone writes as the A record of its target (www) gets the target's AAAA too.
+- named rescans its interfaces afterwards (`rndc reconfig`): it answers on a new IPv6.
+
 ### IP addresses of the server
 - *Re-read IP Addresses* lists every public IPv4 and IPv6 address of the interfaces, each
   with its own name (`eth0`, `eth0-1`, ..., `eth0-v6`), prefix and gateway. Before, every

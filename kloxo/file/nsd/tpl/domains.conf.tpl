@@ -13,6 +13,11 @@ foreach($dns_records as $dns) {
     if ($dns->ttype === 'a') {
         $arecord[$dns->hostname] = $dns->param;
     }
+
+    // KloxoNext - a CNAME written as the A record of its target gets its AAAA too (www)
+    if ($dns->ttype === 'aaaa') {
+        $aaaarecord[$dns->hostname] = $dns->param;
+    }
 }
 
 if ($soanameserver) {
@@ -118,6 +123,12 @@ foreach($dns_records as $k => $o) {
 <?php echo $key; ?> IN A <?php echo $rvalue; ?>
 
 <?php
+                if (isset($aaaarecord[$value])) {
+?>
+<?php echo $key; ?> IN AAAA <?php echo $aaaarecord[$value]; ?>
+
+<?php
+                }
             } else {
                 if ($value !== "__base__") {
 					$value = $value;

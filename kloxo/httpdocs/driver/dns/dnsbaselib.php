@@ -517,6 +517,95 @@ abstract class Dnsbase extends Lxdb
 		return $changed;
 	}
 
+	// ------------------------------------------------------------ automatic IPv6
+
+	// switches the automatic AAAA records off (they are removed at the next sync)
+	const KN_NO_AAAA = '/usr/local/lxlabs/kloxo/etc/flag/no-auto-aaaa.flg';
+
+	/** the public IPv6 the domains of $syncserver answer on ('' when it has none) */
+	static function knServerIpv6($syncserver)
+	{
+		static $cache = array();
+
+		$s = $syncserver ? $syncserver : 'localhost';
+
+		if (!isset($cache[$s])) {
+			$db = new Sqlite(null, 'ipaddress');
+			$v6 = array();
+
+			foreach ((array)$db->getRowsWhere("syncserver = '" . kn_sql_escape($s) . "'") as $r) {
+				if (filter_var((string)$r['ipaddr'], FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+					$v6[(string)$r['nname']] = (string)$r['ipaddr'];
+				}
+			}
+
+			// the first one by name (eth0-v6 before eth0-v6-1)
+			ksort($v6, SORT_NATURAL);
+			$cache[$s] = $v6 ? ipv6_expand(reset($v6)) : '';
+		}
+
+		return $cache[$s];
+	}
+
+	/**
+	 * Every A record of the zone that points to an IPv4 of the server gets an AAAA record
+	 * (same name) to the server's public IPv6: the domain, www, mail, ns1 ... answer on
+	 * IPv6 too. The automatic records are named 'aaaa_kn_<host>'; they follow the server's
+	 * address and go when it has none (or with etc/flag/no-auto-aaaa.flg). An AAAA record
+	 * written by hand for the same name is never touched. Returns true when the zone changed.
+	 */
+	function knSyncAaaa()
+	{
+		if (!isset($this->dns_record_a) || !is_array($this->dns_record_a)) {
+			return false;
+		}
+
+		$v6 = file_exists(self::KN_NO_AAAA) ? '' : self::knServerIpv6($this->syncserver);
+		$mine = array_flip((array)self::getIpaddressList($this));
+		$manual = array();
+		$want = array();
+
+		foreach ($this->dns_record_a as $k => $r) {
+			if (($r->ttype === 'aaaa') && (strpos((string)$k, 'aaaa_kn_') !== 0)) {
+				$manual[(string)$r->hostname] = true;
+			}
+		}
+
+		if ($v6 !== '') {
+			foreach ($this->dns_record_a as $r) {
+				if (($r->ttype === 'a') && isset($mine[(string)$r->param]) && !isset($manual[(string)$r->hostname])) {
+					$want[(string)$r->hostname] = true;
+				}
+			}
+		}
+
+		$changed = false;
+
+		foreach ($this->dns_record_a as $k => $r) {
+			if ((strpos((string)$k, 'aaaa_kn_') === 0) && !isset($want[(string)$r->hostname])) {
+				unset($this->dns_record_a[$k]);
+				$changed = true;
+			}
+		}
+
+		foreach (array_keys($want) as $host) {
+			$k = 'aaaa_kn_' . preg_replace('/[^A-Za-z0-9_.*-]/', '_', $host);
+
+			if (isset($this->dns_record_a[$k]) && ($this->dns_record_a[$k]->param === $v6) && ($this->dns_record_a[$k]->hostname === $host)) {
+				continue;
+			}
+
+			$rec = new dns_record_a(null, null, $k);
+			$rec->ttype = 'aaaa';
+			$rec->hostname = $host;
+			$rec->param = $v6;
+			$this->dns_record_a[$k] = $rec;
+			$changed = true;
+		}
+
+		return $changed;
+	}
+
 	function RemoveDomainKey()
 	{
 		$changed = false;
