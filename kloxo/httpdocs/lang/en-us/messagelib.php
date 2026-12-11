@@ -85,6 +85,16 @@ $__emessage['session_timeout'] = "Session timeout";
 
 // ------------------------ //
 
+$__information['dns_updateform_dnssec_pre'] = "<p><b>DNSSEC</b> signs the zone: resolvers can check that the answers really come from it. ".
+	"The server signs the zone itself and renews the signatures; the records you change are signed at once.</p>".
+	"<p>After signing, add the <b>DS record</b> below at the <b>registrar</b> of the domain (DNSSEC / DS section). ".
+	"Before switching DNSSEC off, <b>remove the DS record at the registrar first</b> and wait a day: ".
+	"otherwise the domain stops resolving for validating resolvers.</p>";
+
+$__information['dnscustom_updateform_dnssec_pre'] = "<p><b>DNSSEC for reverse zones</b>: the DS record goes to the owner of the IP block ".
+	"(the hosting provider, or your RIR - RIPE, ARIN ... - when the block is yours). ".
+	"Remove the DS record there before switching DNSSEC off.</p>";
+
 $__information['ndskshortcut_list__pre'] = "<p>You can add a page in kloxo to the favorites, by clicking on the <b>add to favorites</b>link on <b>that particular page</b>.</p>".
 	"<p>Each shortcut has a parameter called <b>Sort Id</b>.</p>".
 	"<p>By setting a suitable <b>sort id</b> to each of the link and then sorting the entire list by <b>sort id</b>, you can arrange the list in any manner you want.</p>".

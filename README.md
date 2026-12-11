@@ -264,6 +264,13 @@ as an error. *All Cron Tasks* lists the tasks of every client.
 * BIND driver; subdomains live in the parent domain's zone; MX priorities 0-4.
 * IPv6: every A record that points to the server gets an AAAA record to the server's public
   IPv6 (kept up to date; a hand written AAAA wins; off with `etc/flag/no-auto-aaaa.flg`).
+* **DNSSEC** – *DNSSEC* on the DNS page of a domain (admin and client) and on *Reverse DNS
+  (custom zones)* for the reverse zones (generated and custom): BIND signs the zone itself
+  (ECDSA P-256 key, signatures renewed automatically, every change signed at once). The page
+  shows the DS record to give to the registrar (for a reverse zone: to the owner of the IP
+  block). The key is kept when signing stops, so signing again (or adding the domain again)
+  keeps the same DS. Remove the DS at the registrar before switching it off.
+  `sh /script/dnssec list|zones|status|enable|disable <zone>`.
 * **Custom zones** – *Admin > Server > Custom DNS Zones*: permanent zones written by hand (for example
   reverse zones with `$GENERATE`), validated with `named-checkzone` and kept across updates
   (`sh /script/dns-custom list|save|delete|apply`).

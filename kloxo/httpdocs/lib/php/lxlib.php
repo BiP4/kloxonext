@@ -719,6 +719,48 @@ function kn_server_addresses()
 	return $out;
 }
 
+/**
+ * KloxoNext - DNSSEC state of a zone (/script/dnssec status):
+ * array('ENABLED' => yes|no, 'SIGNED' => yes|no, 'ALGORITHM' =>, 'KEYTAG' =>, 'DS' => [], 'DNSKEY' => [], 'ERROR' =>)
+ */
+function kn_dnssec_status($zone)
+{
+	$st = array('ENABLED' => 'no', 'SIGNED' => 'no', 'ALGORITHM' => '', 'KEYTAG' => '', 'DS' => array(), 'DNSKEY' => array(), 'ERROR' => '');
+
+	foreach (kn_script_run('dnssec', array('status', $zone)) as $l) {
+		if (!preg_match('/^([A-Z]+)=(.*)$/', $l, $m)) {
+			continue;
+		}
+
+		if (is_array($st[$m[1]] ?? null)) {
+			$st[$m[1]][] = $m[2];
+		} else {
+			$st[$m[1]] = $m[2];
+		}
+	}
+
+	return $st;
+}
+
+/** KloxoNext - one line for the forms: signed / waiting / not signed */
+function kn_dnssec_state_text($st)
+{
+	if ($st['ERROR'] !== '') {
+		return $st['ERROR'];
+	}
+
+	if ($st['ENABLED'] !== 'yes') {
+		return 'Not signed';
+	}
+
+	$alg = array('8' => 'RSASHA256', '13' => 'ECDSAP256SHA256', '14' => 'ECDSAP384SHA384', '15' => 'ED25519');
+	$a = isset($alg[$st['ALGORITHM']]) ? $alg[$st['ALGORITHM']] : $st['ALGORITHM'];
+
+	return (($st['SIGNED'] === 'yes') ? 'Signed' : 'Signing in progress')
+		. ($a ? " ({$a}" . ($st['KEYTAG'] ? ", key tag {$st['KEYTAG']}" : '') . ')' : '')
+		. ' - give the DS record to the registrar of the domain (or, for a reverse zone, to the owner of the IP block)';
+}
+
 /** KloxoNext - one spelling per address (IPv6 compressed, lower case) */
 function kn_ip_norm($ip)
 {

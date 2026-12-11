@@ -18,6 +18,44 @@ class Dns extends DnsBase
 	static $__acdesc_update_cf_proxy_on = array("", "", "cloudflare_proxy_on");
 	static $__acdesc_update_cf_proxy_off = array("", "", "cloudflare_proxy_off");
 
+	// KloxoNext - DNSSEC of the zone (BIND signs it, /script/dnssec)
+	static $__acdesc_update_dnssec = array("", "", "dnssec");
+	static $__desc_dnssec_flag = array("f", "", "dnssec_sign_zone");
+	static $__desc_dnssec_state_f = array("", "", "dnssec_state");
+	static $__desc_dnssec_ds_f = array("", "", "dnssec_ds_record");
+	static $__desc_dnssec_dnskey_f = array("", "", "dnssec_dnskey_record");
+
+	/** KloxoNext - DNSSEC is offered for a zone of its own served by this server's BIND */
+	function knDnssecAvailable()
+	{
+		return !$this->knSubdomainParent() && !kn_cf_zone_for($this->nname)
+			&& in_array(slave_get_driver('dns'), array('bind'), true);
+	}
+
+	function updateDnssec($param)
+	{
+		global $gbl, $ghtml, $login;
+
+		if (!$this->knDnssecAvailable()) {
+			throw new lxException($login->getThrow("dnssec_error"), '', "DNSSEC needs a zone of its own served by BIND on this server");
+		}
+
+		$on = isset($param['dnssec_flag']) && ($param['dnssec_flag'] === 'on');
+		$st = kn_dnssec_status($this->nname);
+
+		if ($on !== ($st['ENABLED'] === 'yes')) {
+			$out = kn_script_run('dnssec', array($on ? 'enable' : 'disable', $this->nname), $ok);
+
+			if (!$ok) {
+				kn_script_fail($out, 'dnssec_error');
+			}
+		}
+
+		$gbl->__this_redirect = $ghtml->getFullUrl("a=updateform&sa=dnssec");
+
+		return null;
+	}
+
 	function updateCf_proxy_on($param)
 	{
 		return $this->knSetCfProxy($param, 'on');
@@ -86,6 +124,28 @@ class Dns extends DnsBase
 		if (!$this->knSubdomainParent() && kn_dns_get_subdomain_list($this->nname)) {
 			$alist['property'][] = 'a=list&c=dnssubrecord';
 		}
+
+		if ($this->knDnssecAvailable()) {
+			$alist['property'][] = 'a=updateform&sa=dnssec';
+		}
+	}
+
+	function updateform($subaction, $param)
+	{
+		if ($subaction === 'dnssec') {
+			$st = kn_dnssec_status($this->nname);
+			$on = ($st['ENABLED'] === 'yes');
+
+			$this->dnssec_flag = $on ? 'on' : 'off';
+			$vlist['dnssec_flag'] = null;
+			$vlist['dnssec_state_f'] = array('M', kn_dnssec_state_text($st));
+			$vlist['dnssec_ds_f'] = array('M', $st['DS'] ? implode("  |  ", $st['DS']) : '-');
+			$vlist['dnssec_dnskey_f'] = array('M', $st['DNSKEY'] ? implode("  |  ", $st['DNSKEY']) : '-');
+
+			return $vlist;
+		}
+
+		return parent::updateform($subaction, $param);
 	}
 
 	function createShowAlist(&$alist, $subaction = null)

@@ -87,6 +87,9 @@ cmd_apply() {
 		grep -q 'named.custom.conf' "${c}" || echo "include \"${INC}\";" >> "${c}"
 	done
 
+	# DNSSEC settings of the signed zones (every list was just written again)
+	[ -f /script/dnssec ] && sh /script/dnssec apply --no-reload >/dev/null 2>&1
+
 	if [ "$1" != "--no-reload" ] ; then
 		if command -v named-checkconf >/dev/null 2>&1 && [ -f /etc/named.conf ] ; then
 			named-checkconf /etc/named.conf >/dev/null 2>&1 || die "BIND configuration error: $(named-checkconf /etc/named.conf 2>&1 | head -2 | tr '\n' ' ')"

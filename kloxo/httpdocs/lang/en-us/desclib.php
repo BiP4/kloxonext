@@ -1517,6 +1517,14 @@ $__description["dnscustom_content"] = array("Zone file (BIND format, \$GENERATE 
 $__description["dnscustom_delete"] = array("Delete this zone");
 $__description["dnscustom_zones"] = array("Custom Reverse Zones");
 $__description["dnscustom_edit"] = array("Edit Zone");
+$__description["dnssec"] = array("DNSSEC");
+$__description["dnssec_sign_zone"] = array("Sign this zone (DNSSEC)");
+$__description["dnssec_state"] = array("State");
+$__description["dnssec_ds_record"] = array("DS record (for the registrar)");
+$__description["dnssec_dnskey_record"] = array("DNSKEY (public key)");
+$__description["dnssec_reverse_zone"] = array("Reverse zone");
+$__description["dnssec_zone"] = array("Zone");
+$__description["dnssec_reverse_zones"] = array("DNSSEC - Reverse Zones");
 
 $__description["firewall_port"] = array("Open Ports");
 $__description["firewall_port_number"] = array("Port");

@@ -21,6 +21,15 @@ class Dnscustom extends lxClass
 	static $__acdesc_update_zones = array("", "", "dnscustom_zones");
 	static $__acdesc_update_edit = array("", "", "dnscustom_edit");
 
+	// KloxoNext - DNSSEC of the reverse zones (generated and custom)
+	static $__desc_dzone_select_f = array("", "", "dnssec_reverse_zone");
+	static $__desc_dzone_name_f = array("", "", "dnssec_zone");
+	static $__desc_dnssec_flag = array("f", "", "dnssec_sign_zone");
+	static $__desc_dnssec_state_f = array("", "", "dnssec_state");
+	static $__desc_dnssec_ds_f = array("", "", "dnssec_ds_record");
+	static $__acdesc_update_dnssec_zones = array("", "", "dnssec_reverse_zones");
+	static $__acdesc_update_dnssec = array("", "", "dnssec");
+
 	function get() {}
 	function write() {}
 
@@ -38,6 +47,8 @@ class Dnscustom extends lxClass
 	{
 		$uflist['zones'] = null;
 		$uflist['edit'] = null;
+		$uflist['dnssec_zones'] = null;
+		$uflist['dnssec'] = null;
 
 		return $uflist;
 	}
@@ -63,6 +74,28 @@ class Dnscustom extends lxClass
 	static function validZone($z)
 	{
 		return (bool)preg_match('/^([0-9a-f]+(-[0-9]+)?\.)+(in-addr|ip6)\.arpa$/i', (string)$z);
+	}
+
+	/** every reverse zone BIND serves: generated (Reverse DNS) and custom */
+	static function reverseZones()
+	{
+		$ret = array();
+
+		foreach (kn_script_run('dnssec', array('zones', 'reverse')) as $z) {
+			if (self::validZone($z)) {
+				$ret[] = $z;
+			}
+		}
+
+		return $ret;
+	}
+
+	/** Zone whose DNSSEC is shown, from ?frm_dzone= */
+	static function currentDnssec()
+	{
+		$z = isset($_REQUEST['frm_dzone']) ? strtolower(trim((string)$_REQUEST['frm_dzone'])) : '';
+
+		return (self::validZone($z) && in_array($z, self::reverseZones(), true)) ? $z : '';
 	}
 
 	/** Zone being edited, from ?frm_rzone= */
@@ -118,7 +151,66 @@ class Dnscustom extends lxClass
 				$vlist['rzone_delete_flag'] = null;
 
 				return $vlist;
+
+			case "dnssec_zones":
+				$list = self::reverseZones();
+				$vlist['dzone_select_f'] = array('s', $list ? $list : array('-- no reverse zone --'));
+
+				return $vlist;
+
+			case "dnssec":
+				// the same fields on display and on submit (the zone comes from the form then)
+				$z = self::currentDnssec();
+				$st = ($z !== '') ? kn_dnssec_status($z) : null;
+
+				$vlist['dzone_name_f'] = array('m', array('value' => $z));
+				$this->dnssec_flag = ($st && ($st['ENABLED'] === 'yes')) ? 'on' : 'off';
+				$vlist['dnssec_flag'] = null;
+				$vlist['dnssec_state_f'] = array('M', $st ? kn_dnssec_state_text($st) : 'choose a reverse zone above');
+				$vlist['dnssec_ds_f'] = array('M', ($st && $st['DS']) ? implode("  |  ", $st['DS']) : '-');
+
+				return $vlist;
 		}
+	}
+
+	function updateDnssec_zones($param)
+	{
+		global $gbl, $ghtml;
+
+		self::checkAccess();
+
+		$z = isset($param['dzone_select_f']) ? strtolower(trim((string)$param['dzone_select_f'])) : '';
+		$gbl->__this_redirect = $ghtml->getFullUrl("a=show") . (self::validZone($z) ? "&frm_dzone=" . urlencode($z) : '');
+
+		return null;
+	}
+
+	function updateDnssec($param)
+	{
+		global $gbl, $ghtml, $login;
+
+		self::checkAccess();
+
+		$z = strtolower(trim(isset($param['dzone_name_f']) ? (string)$param['dzone_name_f'] : ''));
+
+		if (!self::validZone($z) || !in_array($z, self::reverseZones(), true)) {
+			throw new lxException($login->getThrow("dnssec_error"), '', "choose a reverse zone served by this server");
+		}
+
+		$on = isset($param['dnssec_flag']) && ($param['dnssec_flag'] === 'on');
+		$st = kn_dnssec_status($z);
+
+		if ($on !== ($st['ENABLED'] === 'yes')) {
+			$out = kn_script_run('dnssec', array($on ? 'enable' : 'disable', $z), $ok);
+
+			if (!$ok) {
+				kn_script_fail($out, 'dnssec_error');
+			}
+		}
+
+		$gbl->__this_redirect = $ghtml->getFullUrl("a=show") . "&frm_dzone=" . urlencode($z);
+
+		return null;
 	}
 
 	function updateZones($param)

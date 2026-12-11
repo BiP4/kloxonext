@@ -1,0 +1,220 @@
+#!/bin/bash
+[ -z "$BASH_VERSION" ] && exec /bin/bash "$0" "$@"
+#
+#    KloxoNext - DNSSEC for the zones BIND serves: domains, reverse zones (Reverse DNS)
+#    and custom zones.
+#
+#    BIND signs the zone itself (dnssec-policy 'default': one ECDSA P-256 key, NSEC,
+#    signatures renewed automatically, inline signing - the panel keeps writing the plain
+#    zone). The DS record of the zone goes to the parent: the registrar of the domain, or
+#    for a reverse zone the owner of the IP block (hosting provider / RIR).
+#
+#    The signed zones are listed in etc/conf/dnssec-zones; the keys stay in
+#    /opt/configs/bind/keys, so a zone signed again (or a domain added again) keeps its
+#    key and its DS record.
+#
+#      dnssec list                     signed zones ("<zone> missing" when BIND has no such zone)
+#      dnssec zones [domain|reverse]   the zones BIND serves
+#      dnssec status <zone>            ENABLED= SIGNED= ALGORITHM= KEYTAG= DS= DNSKEY=
+#      dnssec enable <zone>            sign the zone
+#      dnssec disable <zone>           stop signing (remove the DS record at the parent first)
+#      dnssec apply [--no-reload]      write the signing settings into the BIND configuration
+#
+
+KLOXO_PATH="${KLOXO_PATH:-/usr/local/lxlabs/kloxo}"
+STORE="${KLOXO_PATH}/etc/conf/dnssec-zones"
+KEYS="/opt/configs/bind/keys"
+ZROOT="/opt/configs/nsd/conf"
+DEFS="/opt/configs/bind/conf/defaults"
+CONF_DOMAIN="${DEFS}/named.master.conf"
+CONF_REVERSE="${DEFS}/named.reverse.conf"
+CONF_CUSTOM="${DEFS}/named.custom.conf"
+MARK="// kn-dnssec"
+
+die() { echo "ERROR=$*" ; exit 1 ; }
+
+named_user() { getent passwd named >/dev/null && echo named || echo bind ; }
+
+valid_zone() {
+	[[ "$1" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] && [ "${#1}" -le 253 ]
+}
+
+norm() { echo "$1" | tr 'A-Z' 'a-z' | sed 's/\.$//' ; }
+
+# the BIND configuration file declaring the zone (empty when BIND does not serve it)
+zone_conf() {
+	local f
+	for f in "${CONF_DOMAIN}" "${CONF_REVERSE}" "${CONF_CUSTOM}" ; do
+		[ -f "${f}" ] && grep -q "^zone \"${1//./\\.}\" in {" "${f}" && { echo "${f}" ; return ; }
+	done
+}
+
+# the zone file (relative to the BIND directory) of a zone
+zone_file() {
+	sed -n "/^zone \"${1//./\\.}\" in {/,/^};/s/^[[:space:]]*file \"\([^\"]*\)\";.*/\1/p" "$(zone_conf "$1")" 2>/dev/null | head -1
+}
+
+bind_active() {
+	systemctl is-active named >/dev/null 2>&1 || systemctl is-active bind9 >/dev/null 2>&1
+}
+
+need_tools() {
+	command -v dnssec-dsfromkey >/dev/null 2>&1 && return 0
+
+	if command -v dnf >/dev/null 2>&1 ; then
+		dnf -y -q install bind-dnssec-utils >/dev/null 2>&1
+	elif command -v apt-get >/dev/null 2>&1 ; then
+		DEBIAN_FRONTEND=noninteractive apt-get -y -qq install bind9-utils >/dev/null 2>&1
+	fi
+
+	command -v dnssec-dsfromkey >/dev/null 2>&1
+}
+
+stored() { [ -f "${STORE}" ] && grep -v '^[[:space:]]*\(#\|$\)' "${STORE}" | sort -u ; }
+
+reload_bind() {
+	command -v named-checkconf >/dev/null 2>&1 && [ -f /etc/named.conf ] && \
+		{ named-checkconf /etc/named.conf >/dev/null 2>&1 || die "BIND configuration error: $(named-checkconf /etc/named.conf 2>&1 | head -2 | tr '\n' ' ')" ; }
+
+	bind_active || return 0
+
+	# zone options changed: a full reload (reconfig only adds new zones)
+	rndc reload >/dev/null 2>&1 || systemctl reload named >/dev/null 2>&1 || systemctl reload bind9 >/dev/null 2>&1
+}
+
+cmd_apply() {
+	local f z u d
+
+	u="$(named_user)"
+	mkdir -p "${KEYS}" "$(dirname "${STORE}")"
+	chown "${u}:" "${KEYS}" 2>/dev/null
+	chmod 750 "${KEYS}"
+	touch "${STORE}"
+
+	# BIND writes the signed copy (.signed, .jnl) next to the zone file
+	for d in master reverse custom ; do
+		[ -d "${ZROOT}/${d}" ] && chown "${u}" "${ZROOT}/${d}" 2>/dev/null
+	done
+
+	for f in "${CONF_DOMAIN}" "${CONF_REVERSE}" "${CONF_CUSTOM}" ; do
+		[ -f "${f}" ] && sed -i "\#${MARK}\$#d" "${f}"
+	done
+
+	for z in $(stored) ; do
+		valid_zone "${z}" || continue
+		f="$(zone_conf "${z}")"
+		[ -n "${f}" ] || continue
+		sed -i "/^zone \"${z//./\\.}\" in {/a\\    dnssec-policy default; inline-signing yes; key-directory \"${KEYS}\"; ${MARK}" "${f}"
+	done
+
+	[ "$1" = "--no-reload" ] || reload_bind
+}
+
+# the zone answers with signatures
+is_signed() {
+	command -v dig >/dev/null 2>&1 || return 1
+	dig +dnssec +norec +time=2 +tries=1 @127.0.0.1 "$1" SOA 2>/dev/null | grep -q "[[:space:]]RRSIG[[:space:]]"
+}
+
+cmd_status() {
+	local z k ds on="no" signed="no"
+
+	z="$(norm "$1")"
+	valid_zone "${z}" || die "invalid zone name"
+	[ -n "$(zone_conf "${z}")" ] || die "BIND on this server does not serve ${z}"
+
+	stored | grep -qx "${z}" && on="yes"
+	is_signed "${z}" && signed="yes"
+
+	echo "ZONE=${z}"
+	echo "ENABLED=${on}"
+	echo "SIGNED=${signed}"
+
+	[ "${on}" = "yes" ] || return 0
+	need_tools || { echo "DS=(install bind-dnssec-utils to show the DS record)" ; return 0 ; }
+
+	# the key signing keys (flags 257) of the zone still in use
+	for k in "${KEYS}"/K"${z}".+*.key ; do
+		[ -f "${k}" ] || continue
+		grep -v '^;' "${k}" | grep -q "DNSKEY[[:space:]]\+257[[:space:]]" || continue
+		[ -f "${k%.key}.state" ] && grep -qi '^Removed\|^KSK: no' "${k%.key}.state" && continue
+
+		ds="$(dnssec-dsfromkey -2 "${k}" 2>/dev/null | head -1)"
+		[ -n "${ds}" ] || continue
+
+		echo "ALGORITHM=$(echo "${ds}" | awk '{print $5}')"
+		echo "KEYTAG=$(echo "${ds}" | awk '{print $4}')"
+		echo "DS=${ds}"
+		echo "DNSKEY=$(grep -v '^;' "${k}" | sed 's/[[:space:]]\+/ /g' | head -1)"
+	done
+}
+
+cmd_enable() {
+	local z i
+
+	z="$(norm "$1")"
+	valid_zone "${z}" || die "invalid zone name"
+	[ -n "$(zone_conf "${z}")" ] || die "BIND on this server does not serve ${z} (DNSSEC needs the BIND driver)"
+
+	need_tools
+	{ stored ; echo "${z}" ; } | sort -u > "${STORE}.new" && mv -f "${STORE}.new" "${STORE}"
+	chmod 644 "${STORE}"
+	cmd_apply
+
+	# BIND creates the key and signs the zone within seconds
+	for i in 1 2 3 4 5 6 7 8 9 10 ; do
+		is_signed "${z}" && break
+		sleep 1
+	done
+
+	cmd_status "${z}"
+}
+
+cmd_disable() {
+	local z f
+
+	z="$(norm "$1")"
+	valid_zone "${z}" || die "invalid zone name"
+
+	stored | grep -vx "${z}" > "${STORE}.new" ; mv -f "${STORE}.new" "${STORE}"
+	chmod 644 "${STORE}"
+	cmd_apply
+
+	# the signed copy is not served any more (the key stays: signing again keeps the DS)
+	f="$(zone_file "${z}")"
+
+	if [ -n "${f}" ] ; then
+		rm -f "${ZROOT}/${f}.signed" "${ZROOT}/${f}.signed.jnl" "${ZROOT}/${f}.jbk" "${ZROOT}/${f}.jnl"
+		bind_active && rndc reload "${z}" >/dev/null 2>&1
+	fi
+
+	cmd_status "${z}" 2>/dev/null || echo "ZONE=${z}"
+}
+
+cmd_list() {
+	local z
+	for z in $(stored) ; do
+		if [ -n "$(zone_conf "${z}")" ] ; then echo "${z}" ; else echo "${z} missing" ; fi
+	done
+}
+
+cmd_zones() {
+	local f
+	case "$1" in
+		domain)  f="${CONF_DOMAIN}" ;;
+		reverse) f="${CONF_REVERSE} ${CONF_CUSTOM}" ;;
+		*)       f="${CONF_DOMAIN} ${CONF_REVERSE} ${CONF_CUSTOM}" ;;
+	esac
+	# shellcheck disable=SC2086
+	cat ${f} 2>/dev/null | sed -n 's/^zone "\([^"]*\)" in {.*/\1/p' | sort -u
+}
+
+case "$1" in
+	list)    cmd_list ;;
+	zones)   cmd_zones "$2" ;;
+	status)  [ -n "$2" ] || die "usage: dnssec status <zone>" ; cmd_status "$2" ;;
+	enable)  [ -n "$2" ] || die "usage: dnssec enable <zone>" ; cmd_enable "$2" ;;
+	disable) [ -n "$2" ] || die "usage: dnssec disable <zone>" ; cmd_disable "$2" ;;
+	apply)   cmd_apply "$2" ;;
+	*)       sed -n '3,22p' "$0" | sed 's/^#//' ; exit 1 ;;
+esac

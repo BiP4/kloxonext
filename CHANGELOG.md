@@ -4,6 +4,18 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
 
 ## 2026-12-11
 
+### DNSSEC for domains and reverse zones
+- *DNSSEC* action on the DNS page of a domain (admin and its client) and a DNSSEC section on
+  *Reverse DNS (custom zones)* for every reverse zone BIND serves (generated and custom).
+- BIND signs the zone (`dnssec-policy default`: one ECDSA P-256 CSK, NSEC, inline signing -
+  the panel still writes the plain zone, each change is signed at once); the form shows the
+  state, the DS record (SHA-256) and the DNSKEY.
+- Keys in `/opt/configs/bind/keys`, kept when signing stops: signing again keeps the DS.
+- `sh /script/dnssec`; the settings are written again with every DNS rebuild
+  (`dns-custom apply`). `bind-dnssec-utils` installed on AlmaLinux / Rocky.
+- Not for subdomains (they live in the parent zone), Cloudflare-hosted zones (Cloudflare signs
+  them) or other DNS drivers.
+
 ### Dedicated IPv4 / IPv6 per client
 - *Exclusive Client* gives an address to one client: one IPv4 and one IPv6 at most (a second
   of the same family is refused); a reseller's addresses also serve its customers.

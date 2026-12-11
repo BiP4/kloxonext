@@ -90,7 +90,7 @@ pkg_map() {
 			nginx)           echo "nginx" ;;
 			mariadb-server)  echo "mariadb-server" ;;
 			mariadb-client)  echo "mariadb" ;;
-			bind)            echo "bind bind-utils" ;;
+			bind)            echo "bind bind-utils bind-dnssec-utils" ;;
 			pure-ftpd)       echo "pure-ftpd" ;;
 			postfix)         echo "postfix postfix-mysql" ;;
 			dovecot)         echo "dovecot dovecot-mysql dovecot-pigeonhole" ;;
