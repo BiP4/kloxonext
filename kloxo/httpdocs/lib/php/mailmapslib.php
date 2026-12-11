@@ -698,7 +698,7 @@ final class KnMail
 		}
 
 		$wantMaps = implode(', ', $want);
-		$state = md5(json_encode($plan));
+		$state = hash('sha256', json_encode($plan));
 		$maps = trim((string)shell_exec("postconf -h sender_dependent_default_transport_maps 2>/dev/null"));
 		$ours = ($maps === '') || (strpos($maps, 'kn_out') !== false) || (strpos($maps, self::SENDER_MAP) !== false);
 
