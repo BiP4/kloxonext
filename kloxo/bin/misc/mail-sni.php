@@ -17,5 +17,8 @@ if (isset($opt['show'])) {
 }
 
 KnMail::applySni(null, true);
+KnPanelSsl::apply(true);
 
+$pp = KnPanelSsl::plan();
+print("- Panel SNI: " . count($pp) . " domain(s)" . ($pp ? ": " . implode(' ', array_keys($pp)) : '') . "\n");
 print("- Mail SNI: " . count($plan) . " name(s)" . ($plan ? ": " . implode(' ', array_keys($plan)) : '') . "\n");

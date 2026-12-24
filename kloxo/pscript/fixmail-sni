@@ -3,6 +3,7 @@
 
 #    KloxoNext - mail.<domain> with the SSL certificate of the domain for IMAP/POP3/SMTP
 #    (TLS SNI in Postfix and Dovecot); outgoing mail keeps the server name (reverse DNS).
+#    The panel (https://<domain>:<panel port>) gets the certificates of the domains too.
 #    --show lists the names without changing anything.
 
 . /script/directory

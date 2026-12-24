@@ -4,6 +4,16 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
 
 ## 2026-12-24 (after 9.1.0)
 
+### Panel
+- `https://<domain>:<panel port>` answers with the SSL certificate of the domain (TLS SNI):
+  the panel offered only its own certificate (the hostname), so any other domain got
+  *ERR_CERT_COMMON_NAME_INVALID*. Every name of a domain certificate that belongs to the
+  domain (`<domain>`, `www.`, `cp.`, `mail.`, `*.<domain>`, ...) gets a server block in
+  `init/kloxo-nginx-sni.conf`; other names keep the panel certificate. Updated, with a
+  graceful reload of the panel nginx, when a certificate is added / deleted, a domain is
+  deleted, Let's Encrypt renews (fixssl) and by `sh /script/fixmail-sni`. The panel server
+  body moved to `init/kloxo-nginx-panel.inc`, shared by all the blocks.
+
 ### Webmail
 - SnappyMail: *Can't connect to host "ssl://127.0.0.1:993"* fixed. The domain settings were
   written as RainLoop `.ini` files; SnappyMail imported them with its global

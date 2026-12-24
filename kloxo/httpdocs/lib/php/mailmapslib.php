@@ -201,8 +201,9 @@ final class KnMail
 
 		exec("postfix reload >/dev/null 2>&1");
 
-		// certificates of the domains for mail.<domain> (TLS SNI)
+		// certificates of the domains for mail.<domain> (TLS SNI) and for the panel
 		self::applySni($domains);
+		KnPanelSsl::apply();
 	}
 
 	/** Mailbox directory of an account (created on demand). */
@@ -269,7 +270,7 @@ final class KnMail
 		return $v;
 	}
 
-	private static function rows($table)
+	public static function rows($table)
 	{
 		$db = new Sqlite(null, $table);
 		$rows = $db->getTable();
@@ -528,6 +529,50 @@ final class KnMail
 	}
 
 	/**
+	 * SSL certificate of a domain (Domain > SSL, Let's Encrypt included) when it is not
+	 * expired and matches its key: ['pem' => key + certificate + chain, 'names' => [...]],
+	 * otherwise null. Used for mail (Postfix / Dovecot) and the panel (KnPanelSsl).
+	 */
+	public static function domainCert($dom)
+	{
+		$dom = strtolower(trim((string)$dom));
+		$base = self::SSL_DIR . "/{$dom}";
+
+		if (($dom === '') || (strpos($dom, '/') !== false) || !is_file("{$base}.crt") || !is_file("{$base}.key")) {
+			return null;
+		}
+
+		$crt = trim((string)@file_get_contents("{$base}.crt"));
+		$key = trim((string)@file_get_contents("{$base}.key"));
+		$ca = is_file("{$base}.ca") ? trim((string)@file_get_contents("{$base}.ca")) : '';
+		$x = @openssl_x509_parse($crt);
+
+		if (!$x || (($x['validTo_time_t'] ?? 0) <= time()) || !@openssl_x509_check_private_key($crt, $key)) {
+			return null;
+		}
+
+		$names = array();
+
+		foreach (explode(',', (string)($x['extensions']['subjectAltName'] ?? '')) as $n) {
+			if (stripos(trim($n), 'DNS:') === 0) {
+				$names[] = strtolower(trim(substr(trim($n), 4)));
+			}
+		}
+
+		if (!$names && !empty($x['subject']['CN'])) {
+			$names[] = strtolower((string)$x['subject']['CN']);
+		}
+
+		return array('pem' => $key . "\n" . $crt . (($ca !== '') ? "\n" . $ca : '') . "\n", 'names' => $names);
+	}
+
+	/** public form of certCovers (the panel uses it too) */
+	public static function covers(array $names, $host)
+	{
+		return self::certCovers($names, $host);
+	}
+
+	/**
 	 * [name => key + certificate + chain]: mail.<domain> and <domain> for every mail
 	 * domain whose SSL certificate (Domain > SSL, Let's Encrypt with mail.<domain>) is
 	 * valid for the name, not expired and matches its key. The other names get the
@@ -543,36 +588,15 @@ final class KnMail
 
 		foreach ($domains as $d) {
 			$dom = strtolower(trim((string)(is_array($d) ? $d['nname'] : $d)));
-			$base = self::SSL_DIR . "/{$dom}";
+			$c = self::domainCert($dom);
 
-			if (($dom === '') || !is_file("{$base}.crt") || !is_file("{$base}.key")) {
+			if ($c === null) {
 				continue;
-			}
-
-			$crt = trim((string)@file_get_contents("{$base}.crt"));
-			$key = trim((string)@file_get_contents("{$base}.key"));
-			$ca = is_file("{$base}.ca") ? trim((string)@file_get_contents("{$base}.ca")) : '';
-			$x = @openssl_x509_parse($crt);
-
-			if (!$x || (($x['validTo_time_t'] ?? 0) <= time()) || !@openssl_x509_check_private_key($crt, $key)) {
-				continue;
-			}
-
-			$names = array();
-
-			foreach (explode(',', (string)($x['extensions']['subjectAltName'] ?? '')) as $n) {
-				if (stripos(trim($n), 'DNS:') === 0) {
-					$names[] = strtolower(trim(substr(trim($n), 4)));
-				}
-			}
-
-			if (!$names && !empty($x['subject']['CN'])) {
-				$names[] = strtolower((string)$x['subject']['CN']);
 			}
 
 			foreach (array("mail.{$dom}", $dom) as $host) {
-				if (self::certCovers($names, $host)) {
-					$plan[$host] = $key . "\n" . $crt . (($ca !== '') ? "\n" . $ca : '') . "\n";
+				if (self::certCovers($c['names'], $host)) {
+					$plan[$host] = $c['pem'];
 				}
 			}
 		}

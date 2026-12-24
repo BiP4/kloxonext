@@ -65,6 +65,14 @@ exec("chown -R lxlabs:lxlabs {$kpath}/init/tmp");
 
 file_put_contents("{$kpath}/init/kloxo-nginx.conf", $content);
 
+// KloxoNext - https://<domain>:<panel port> with the certificate of the domain (TLS SNI);
+// nginx starts with an empty list when the blocks are refused
+try {
+	KnPanelSsl::writeChecked();
+} catch (Throwable $e) {
+	@file_put_contents("{$kpath}/init/kloxo-nginx-sni.conf", "# not generated: " . $e->getMessage() . "\n");
+}
+
 file_put_contents("{$kpath}/init/port-nonssl", $nonsslport);
 file_put_contents("{$kpath}/init/port-ssl", $sslport);
 
