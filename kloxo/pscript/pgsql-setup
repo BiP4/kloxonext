@@ -12,10 +12,14 @@
 #      pgsql-setup install-bg    the same, in the background (log: log/pgsql-setup.log)
 #      pgsql-setup restart       restart the server
 #      pgsql-setup remove        stop it and remove the packages (the data directory is kept)
+#      pgsql-setup remote on|off connections from other hosts (members of kn_remote, SSL)
+#      pgsql-setup log           the end of the installation log
 #
-#    Access: listens on localhost only; the 'postgres' superuser by peer authentication
-#    (the panel runs its commands as that system user), every other role with its
-#    password - unix socket, 127.0.0.1 and ::1.
+#    Access: listens on localhost; the 'postgres' superuser by peer authentication (the
+#    panel runs its commands as that system user), every other role with its password -
+#    unix socket, 127.0.0.1 and ::1. 'remote on' listens on every address too: the roles
+#    that are members of kn_remote (PostgreSQL Users with 'Any host') connect from
+#    anywhere over SSL with their password; port 5432/tcp is opened in the firewall.
 #
 
 . /script/os.inc
@@ -25,7 +29,9 @@ KP="${KLOXO_PATH:-/usr/local/lxlabs/kloxo}"
 FLAG="${KP}/etc/conf/pgsql.enabled"
 LOCK="${KP}/etc/conf/pgsql.installing"
 LOG="${KP}/log/pgsql-setup.log"
+REMOTE_FLAG="${KP}/etc/conf/pgsql.remote"
 MARK="# KloxoNext managed (sh /script/pgsql-setup)"
+RMARK="# KloxoNext remote users (pgsql-setup remote)"
 
 die() { echo "ERROR=$*" ; exit 1 ; }
 say() { echo "- $*" ; }
@@ -128,6 +134,7 @@ do_status() {
 	[ -f "${FLAG}" ] && echo "ENABLED=yes" || echo "ENABLED=no"
 	[ -f "${KP}/httpdocs/thirdparty/adminer/index.php" ] && echo "ADMINER=yes" || echo "ADMINER=no"
 	echo "PHPEXT=$(php_ext_status)"
+	[ -f "${REMOTE_FLAG}" ] && echo "REMOTE=yes" || echo "REMOTE=no"
 	echo "LOG=${LOG}"
 }
 
@@ -169,6 +176,88 @@ set_conf() {
 
 	sed -i "/^[[:space:]]*${key}[[:space:]]*=/d" "${conf}"
 	echo "${key} = ${val}		# KloxoNext" >> "${conf}"
+}
+
+# the roles of kn_remote from anywhere, over SSL only (first match: after the local lines)
+remote_hba() {
+	local hba="${PG_CONF_DIR}/pg_hba.conf"
+
+	grep -qF "${RMARK}" "${hba}" && return 0
+
+	cat >> "${hba}" <<EOF
+${RMARK}
+hostssl all             +kn_remote      0.0.0.0/0               scram-sha-256
+hostssl all             +kn_remote      ::/0                    scram-sha-256
+EOF
+}
+
+remote_role() {
+	psql_su -d postgres -c "DO \$\$ BEGIN CREATE ROLE kn_remote NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END \$\$" >/dev/null
+}
+
+# SSL with the certificate of the panel (Ubuntu: the cluster has its own already)
+ssl_setup() {
+	local conf="${PG_CONF_DIR}/postgresql.conf" crt="${PG_DATA}/kloxonext-server.crt" key="${PG_DATA}/kloxonext-server.key"
+
+	if grep -qE "^[[:space:]]*ssl[[:space:]]*=[[:space:]]*on" "${conf}" && [ -d "${PG_CONF_DIR}/conf.d" ] ; then
+		return 0
+	fi
+
+	if [ -s "${KP}/etc/program.crt" ] && [ -s "${KP}/etc/program.key" ] ; then
+		cp -f "${KP}/etc/program.crt" "${crt}"
+		cp -f "${KP}/etc/program.key" "${key}"
+	else
+		openssl req -x509 -nodes -newkey rsa:2048 -days 3650 -subj "/CN=$(hostname -f 2>/dev/null || hostname)" \
+			-keyout "${key}" -out "${crt}" >/dev/null 2>&1 || die "no certificate for SSL"
+	fi
+
+	chown postgres:postgres "${crt}" "${key}"
+	chmod 600 "${key}"
+	chmod 644 "${crt}"
+
+	set_conf ssl "on"
+	set_conf ssl_cert_file "'${crt}'"
+	set_conf ssl_key_file "'${key}'"
+}
+
+do_remote() {
+	pg_installed || die "PostgreSQL is not installed"
+	installing && die "an installation is running"
+	pg_paths
+
+	case "$1" in
+		on)
+			remote_hba
+			ssl_setup
+			set_conf listen_addresses "'*'"
+			;;
+		off)
+			set_conf listen_addresses "'localhost'"
+			;;
+		*)
+			die "usage: pgsql-setup remote on|off"
+			;;
+	esac
+
+	systemctl restart "${PG_UNIT}" || systemctl restart postgresql || die "PostgreSQL does not start (journalctl -u ${PG_UNIT})"
+
+	local i
+	for i in $(seq 1 30) ; do
+		psql_su -d postgres -c "SELECT 1" >/dev/null 2>&1 && break
+		sleep 1
+	done
+
+	remote_role
+
+	if [ "$1" == "on" ] ; then
+		date '+%F %T' > "${REMOTE_FLAG}"
+		sh /script/firewall open-port 5432/tcp >/dev/null 2>&1 || say "open port 5432/tcp in the firewall"
+	else
+		rm -f "${REMOTE_FLAG}"
+		sh /script/firewall close-port 5432/tcp >/dev/null 2>&1
+	fi
+
+	[ -f "${REMOTE_FLAG}" ] && echo "REMOTE=yes" || echo "REMOTE=no"
 }
 
 do_install() {
@@ -222,6 +311,9 @@ do_install() {
 	psql_su -d postgres -c "REVOKE ALL ON DATABASE postgres FROM PUBLIC" >/dev/null
 	psql_su -d template1 -c "REVOKE CREATE ON SCHEMA public FROM PUBLIC" >/dev/null
 
+	# the group of the users allowed from other hosts (used once 'remote on')
+	remote_role
+
 	say "PHP extension pgsql"
 	local pk
 	pk="$(php_pgsql_packages)"
@@ -271,7 +363,8 @@ do_remove() {
 		apt-get -y -q remove 'postgresql-[0-9]*' postgresql postgresql-contrib >/dev/null 2>&1
 	fi
 
-	rm -f "${FLAG}"
+	rm -f "${FLAG}" "${REMOTE_FLAG}"
+	sh /script/firewall close-port 5432/tcp >/dev/null 2>&1
 	say "PostgreSQL removed, the data stays in ${PG_DATA}"
 	echo "INSTALLED=no"
 }
@@ -282,5 +375,7 @@ case "${1:-status}" in
 	install-bg) do_install_bg ;;
 	restart)    do_restart ;;
 	remove)     do_remove ;;
-	*)          die "usage: pgsql-setup status|install|install-bg|restart|remove" ;;
+	remote)     do_remote "$2" ;;
+	log)        [ -f "${LOG}" ] && tail -c 4000 "${LOG}" ;;
+	*)          die "usage: pgsql-setup status|install|install-bg|restart|remove|remote on|off|log" ;;
 esac

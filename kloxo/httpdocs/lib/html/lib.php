@@ -3959,6 +3959,14 @@ function fixResourcePlan()
 				continue;
 			}
 
+			// KloxoNext - PostgreSQL databases: as many as MySQL ones, until changed
+			if (($k === 'pgsqldb_num') && !isset($l->priv->pgsqldb_num)) {
+				$l->priv->pgsqldb_num = isset($l->priv->mysqldb_num) ? $l->priv->mysqldb_num : 'Unlimited';
+				$write = true;
+
+				continue;
+			}
+
 			if (!isset($l->priv->$k)) {
 				if (cse($k, "_flag")) {
 					if (is_default_quota_flag_on($k)) {

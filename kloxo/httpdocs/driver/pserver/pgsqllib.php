@@ -6,7 +6,7 @@
 //          -> pgsqluser  a login role, with its password
 //                -> pgsqlgrant  one database the user may use, with its privileges
 //
-// Admin > Server > PostgreSQL (serverpgsql) installs the server.
+// Server > PostgreSQL (serverpgsql) installs the server, on the master or on a slave.
 
 include_once __DIR__ . '/pgsqlcorelib.php';
 
@@ -19,6 +19,7 @@ class Pgsqldb extends Lxdb
 	static $__desc_dbname = array("n", "", "pgsql_database_name", URL_SHOW);
 	static $__desc_encoding = array("", "", "pgsql_encoding");
 	static $__desc_syncserver = array("", "", "database_server");
+	static $__desc_kn_host_f = array("", "", "pgsql_connect_host");
 
 	static $__desc_kn_dbuser = array("", "", "mysql_select_user");
 	static $__desc_kn_newuser = array("", "", "mysql_new_user_name");
@@ -55,17 +56,64 @@ class Pgsqldb extends Lxdb
 		return true;
 	}
 
-	// the data goes with the panel's backup when this server has PostgreSQL
+	// the data goes with the panel's backup when its server has PostgreSQL
 	function extraBackup()
 	{
-		return KnPg::enabled();
+		return KnPg::serverEnabled($this->syncserver ? $this->syncserver : 'localhost');
+	}
+
+	function server()
+	{
+		return $this->syncserver ? (string)$this->syncserver : 'localhost';
+	}
+
+	/**
+	 * To another server: the data must arrive (the driver throws otherwise); on an error
+	 * the database stays on its server, the copy on the new one goes away.
+	 */
+	function doupdateSwitchserver($param)
+	{
+		$old = $this->server();
+		$this->__var_strict_restore = true;
+
+		try {
+			parent::doupdateSwitchserver($param);
+		} catch (Exception $e) {
+			if ((string)$param['syncserver'] !== $old) {
+				try {
+					KnPg::on($param['syncserver'], 'dropDatabase', array($this->dbname));
+				} catch (Exception $x) {
+					log_log("pgsql", "move {$this->dbname}: the copy on {$param['syncserver']} stays: " . $x->getMessage());
+				}
+			}
+
+			$sq = new Sqlite(null, 'pgsqldb');
+			$sq->rawQuery("UPDATE pgsqldb SET syncserver = '" . kn_sql_escape($old) . "' WHERE nname = '" . kn_sql_escape($this->nname) . "'");
+			$this->syncserver = $old;
+
+			throw $e;
+		} finally {
+			unset($this->__var_strict_restore);
+		}
+	}
+
+	// on the master, before the driver runs (a slave has no panel database): the
+	// privileges a restore gives again
+	function createExtraVariables()
+	{
+		$this->__var_grants = array();
+
+		foreach (KnPgUi::grantRows("dbname = '" . kn_sql_escape($this->dbname) . "'") as $r) {
+			$this->__var_grants[] = array('username' => $r['username'], 'privileges' => $r['privileges']);
+		}
 	}
 
 	static function add($parent, $class, $param)
 	{
 		global $login;
 
-		KnPg::requireEnabled();
+		$server = KnPg::serverOf($parent);
+		KnPg::requireEnabled($server);
 
 		// the client writes its lists in the order they were loaded: the databases before
 		// the users, so a database exists before the access of an existing user to it
@@ -78,7 +126,8 @@ class Pgsqldb extends Lxdb
 			throw new lxException($login->getThrow("pgsql_invalid_database_name"), '', $name);
 		}
 
-		if (exists_in_db(null, 'pgsqldb', $name) || KnPg::dbExists($name) || KnPg::roleExists(KnPg::owner($name))) {
+		if (exists_in_db(null, 'pgsqldb', $name) || KnPg::on($server, 'dbExists', array($name))
+			|| KnPg::on($server, 'roleExists', array(KnPg::owner($name)))) {
 			throw new lxException($login->getThrow("database_already_exists"), '', $name);
 		}
 
@@ -104,7 +153,7 @@ class Pgsqldb extends Lxdb
 
 	function postAdd()
 	{
-		$this->syncserver = 'localhost';
+		$this->syncserver = KnPg::serverOf($this->getParentO());
 		$this->fixSyncServer();
 	}
 
@@ -116,6 +165,9 @@ class Pgsqldb extends Lxdb
 			KnPgUi::applyPlan($this->getParentO(), KnPgUi::$pending[$this->nname], $this->dbname);
 			unset(KnPgUi::$pending[$this->nname]);
 		}
+
+		// the account's user: all privileges on every database
+		KnPgUi::ensureAccount($this->getParentO());
 	}
 
 	static function AddListForm($parent, $class)
@@ -125,11 +177,17 @@ class Pgsqldb extends Lxdb
 
 	static function addform($parent, $class, $typetd = null)
 	{
-		KnPg::requireEnabled();
+		$server = KnPg::serverOf($parent);
+		KnPg::requireEnabled($server);
 
 		$prefix = KnPg::prefix($parent);
 
 		$vlist['nname'] = ($prefix !== '') ? array('m', array('pretext' => $prefix)) : null;
+
+		if (count(KnPg::servers()) > 1) {
+			$vlist['syncserver'] = array('M', $server);
+		}
+
 		$vlist['encoding'] = array('A', KnPgUi::$encodings);
 		$vlist = array_merge($vlist, KnPgUi::userFields($parent, true));
 
@@ -138,10 +196,11 @@ class Pgsqldb extends Lxdb
 
 	static function createListNlist($parent, $view)
 	{
-		$nlist['nname'] = '25%';
-		$nlist['kn_users_f'] = '35%';
+		$nlist['nname'] = '20%';
+		$nlist['kn_users_f'] = '32%';
+		$nlist['kn_host_f'] = '10%';
 		$nlist['kn_size_f'] = '8%';
-		$nlist['kn_actions_f'] = '32%';
+		$nlist['kn_actions_f'] = '30%';
 
 		return $nlist;
 	}
@@ -151,7 +210,7 @@ class Pgsqldb extends Lxdb
 		$alist[] = "a=list&c=pgsqldb";
 		$alist[] = "a=list&c=pgsqluser";
 
-		if (KnPg::enabled()) {
+		if (KnPg::serverEnabled(KnPg::serverOf($parent))) {
 			$alist[] = "a=addform&c=pgsqldb";
 		}
 
@@ -174,9 +233,13 @@ class Pgsqldb extends Lxdb
 	function display($var)
 	{
 		if ($var === 'kn_size_f') {
-			$s = KnPg::sizes();
+			$s = KnPg::sizesOn($this->server());
 
 			return isset($s[$this->dbname]) ? KnPg::size($s[$this->dbname]) : '-';
+		}
+
+		if ($var === 'kn_host_f') {
+			return KnPg::connectHost($this->server());
 		}
 
 		return parent::display($var);
@@ -203,10 +266,17 @@ class Pgsqldb extends Lxdb
 
 			case 'permissions':
 				$given = KnPgUi::users($this);
+				$acc = KnPgUi::accountOf($client);
+
+				// the account's user keeps all privileges
+				if ($acc !== null) {
+					unset($given[$acc]);
+				}
+
 				$vlist['nname'] = array('M', $this->dbname);
 
 				if (!$given) {
-					$vlist['kn_puser'] = array('M', 'No PostgreSQL User has access yet: use Add User.');
+					$vlist['kn_puser'] = array('M', 'No PostgreSQL User has access yet (besides the account\'s user): use Add User.');
 
 					return $vlist;
 				}
@@ -247,7 +317,7 @@ class Pgsqldb extends Lxdb
 	{
 		global $login;
 
-		KnPg::requireEnabled();
+		KnPg::requireEnabled($this->server());
 
 		$client = $this->getParentO();
 		$plan = KnPgUi::userPlan($client, $param, $this->dbname);
@@ -257,6 +327,7 @@ class Pgsqldb extends Lxdb
 		}
 
 		KnPgUi::applyPlan($client, $plan, $this->dbname);
+		KnPgUi::ensureAccount($client);
 		$client->was();
 
 		$name = $plan['new'] ? $plan['new']['nname'] : $plan['user'];
@@ -267,7 +338,12 @@ class Pgsqldb extends Lxdb
 
 	function updatePermissions($param)
 	{
-		KnPg::requireEnabled();
+		KnPg::requireEnabled($this->server());
+
+		if (isset($param['kn_puser']) && ($param['kn_puser'] === KnPgUi::accountOf($this->getParentO()))) {
+			KnPg::fail("pgsql_account_user", $param['kn_puser']);
+		}
+
 		$this->knDone(KnDbUi::savePermissions($this, $param, 'pgsqluser', 'pgsqlgrant', array('KnPgUi', 'privilegesFrom')));
 
 		return array();
@@ -276,9 +352,9 @@ class Pgsqldb extends Lxdb
 	function updateVacuumdb($param)
 	{
 		KnPgUi::checkToken('vacuumdb', $this);
-		KnPg::requireEnabled();
+		KnPg::requireEnabled($this->server());
 
-		KnPg::run("VACUUM (ANALYZE)", $this->dbname);
+		KnPg::on($this->server(), 'run', array("VACUUM (ANALYZE)", $this->dbname));
 		$this->knDone("Optimized {$this->dbname} (VACUUM ANALYZE)");
 
 		return array();
@@ -287,9 +363,9 @@ class Pgsqldb extends Lxdb
 	function updateReindexdb($param)
 	{
 		KnPgUi::checkToken('reindexdb', $this);
-		KnPg::requireEnabled();
+		KnPg::requireEnabled($this->server());
 
-		KnPg::run("REINDEX DATABASE " . KnPg::id($this->dbname), $this->dbname);
+		KnPg::on($this->server(), 'run', array("REINDEX DATABASE " . KnPg::id($this->dbname), $this->dbname));
 		$this->knDone("Reindexed {$this->dbname}");
 
 		return array();
@@ -298,7 +374,7 @@ class Pgsqldb extends Lxdb
 	function updateDownloaddb($param)
 	{
 		KnPgUi::checkToken('downloaddb', $this);
-		KnPg::requireEnabled();
+		KnPg::requireEnabled($this->server());
 		KnPgUi::download($this);
 	}
 
@@ -333,6 +409,8 @@ class Pgsqluser extends Lxdb
 	static $__desc_username = array("", "", "pgsql_user_name");
 	static $__desc_dbpassword = array("n", "", "password");
 	static $__desc_connlimit = array("", "", "pgsql_connlimit");
+	static $__desc_host = array("", "", "mysql_host");
+	static $__desc_account = array("", "", "pgsql_account_user");
 	static $__desc_syncserver = array("", "", "database_server");
 	static $__desc_access_f = array("", "", "mysql_user_databases");
 	static $__desc_adminer_f = array("b", "", "", "__stub_adminer_url");
@@ -340,6 +418,12 @@ class Pgsqluser extends Lxdb
 	static $__desc_pgsqlgrant_l = array("db", "", "");
 
 	static $__acdesc_update_password = array("", "", "password");
+
+	// localhost only, or other hosts too (member of kn_remote: pgsql-setup remote on)
+	static $hosts = array('localhost' => 'localhost only', '%' => 'Any host - remote connections too (when the server allows them)');
+
+	// set while the account's user is made (KnPgUi::ensureAccount)
+	static $knAccount = false;
 
 	function inheritSynserverFromParent()
 	{
@@ -351,8 +435,14 @@ class Pgsqluser extends Lxdb
 		return true;
 	}
 
-	/** a new user name: valid, used neither by the panel nor by the server */
-	static function checkNew($name)
+	// the account's user goes with the account
+	function isSelect()
+	{
+		return !KnPgUi::isAccount($this);
+	}
+
+	/** a new user name: valid, used neither by the panel nor by the client's server */
+	static function checkNew($name, $client = null)
 	{
 		global $login;
 
@@ -360,9 +450,16 @@ class Pgsqluser extends Lxdb
 			throw new lxException($login->getThrow("pgsql_invalid_user_name"), '', $name);
 		}
 
-		if (exists_in_db(null, 'pgsqluser', $name) || KnPg::roleExists($name)) {
+		$server = $client ? KnPg::serverOf($client) : 'localhost';
+
+		if (exists_in_db(null, 'pgsqluser', $name) || KnPg::on($server, 'roleExists', array($name))) {
 			throw new lxException($login->getThrow("user_already_exists"), '', $name);
 		}
+	}
+
+	static function host($v)
+	{
+		return ((string)$v === '%') ? '%' : 'localhost';
 	}
 
 	static function connlimit($v)
@@ -381,24 +478,34 @@ class Pgsqluser extends Lxdb
 
 	static function add($parent, $class, $param)
 	{
-		KnPg::requireEnabled();
+		KnPg::requireEnabled(KnPg::serverOf($parent));
+
+		$param['connlimit'] = self::connlimit(isset($param['connlimit']) ? $param['connlimit'] : '0');
+		$param['host'] = self::host(isset($param['host']) ? $param['host'] : 'localhost');
+		$param['dbpassword'] = trim((string)$param['dbpassword']);
+
+		// the account's user: named after the client, checked by ensureAccount()
+		if (self::$knAccount) {
+			$param['username'] = $param['nname'];
+			$param['account'] = 'on';
+
+			return $param;
+		}
 
 		$name = KnPg::prefixed($parent, isset($param['nname']) ? $param['nname'] : '');
-		self::checkNew($name);
-
-		$param['dbpassword'] = trim((string)$param['dbpassword']);
+		self::checkNew($name, $parent);
 		validate_password($param['dbpassword']);
 
 		$param['nname'] = $name;
 		$param['username'] = $name;
-		$param['connlimit'] = self::connlimit(isset($param['connlimit']) ? $param['connlimit'] : '0');
+		$param['account'] = 'off';
 
 		return $param;
 	}
 
 	function postAdd()
 	{
-		$this->syncserver = 'localhost';
+		$this->syncserver = KnPg::serverOf($this->getParentO());
 		$this->fixSyncServer();
 	}
 
@@ -409,12 +516,13 @@ class Pgsqluser extends Lxdb
 
 	static function addform($parent, $class, $typetd = null)
 	{
-		KnPg::requireEnabled();
+		KnPg::requireEnabled(KnPg::serverOf($parent));
 
 		$prefix = KnPg::prefix($parent);
 
 		$vlist['nname'] = ($prefix !== '') ? array('m', array('pretext' => $prefix)) : null;
 		$vlist['dbpassword'] = null;
+		$vlist['host'] = array('A', self::$hosts);
 		$vlist['connlimit'] = array('m', '0');
 
 		return array('variable' => $vlist, 'action' => 'add');
@@ -425,6 +533,7 @@ class Pgsqluser extends Lxdb
 		if ($subaction === 'password') {
 			$vlist['nname'] = array('M', $this->nname);
 			$vlist['dbpassword'] = null;
+			$vlist['host'] = array('A', self::$hosts);
 			$vlist['connlimit'] = null;
 
 			return $vlist;
@@ -435,11 +544,12 @@ class Pgsqluser extends Lxdb
 
 	function updatePassword($param)
 	{
-		KnPg::requireEnabled();
+		KnPg::requireEnabled($this->syncserver ? $this->syncserver : 'localhost');
 
 		$param['dbpassword'] = trim((string)$param['dbpassword']);
 		validate_password($param['dbpassword']);
 		$param['connlimit'] = self::connlimit(isset($param['connlimit']) ? $param['connlimit'] : '0');
+		$param['host'] = self::host(isset($param['host']) ? $param['host'] : 'localhost');
 
 		return $param;
 	}
@@ -467,9 +577,15 @@ class Pgsqluser extends Lxdb
 
 	function getStubUrl($name)
 	{
-		if (($name === '__stub_adminer_url') && is_dir('/usr/local/lxlabs/kloxo/httpdocs/thirdparty/adminer')) {
-			return create_simpleObject(array('url' => kn_adminer_sso_url($this->username, $this->dbpassword),
-				'purl' => "c=mysqldb&a=updateform&sa=phpmyadmin", 'target' => "target='_blank'"));
+		$server = $this->syncserver ? (string)$this->syncserver : 'localhost';
+
+		if (($name === '__stub_adminer_url') && (!KnPg::local($server) || KnPg::adminerInstalled())) {
+			try {
+				return create_simpleObject(array('url' => KnPg::adminerUrl($server, $this->username, $this->dbpassword, ''),
+					'purl' => "c=mysqldb&a=updateform&sa=phpmyadmin", 'target' => "target='_blank'"));
+			} catch (Exception $e) {
+				return null;
+			}
 		}
 
 		return null;
@@ -484,7 +600,13 @@ class Pgsqluser extends Lxdb
 				$out[] = $r['dbname'] . ' (' . KnPgUi::short($r['privileges']) . ')';
 			}
 
-			return $out ? implode(', ', $out) : '-';
+			$all = KnPgUi::isAccount($this) ? 'Account user - every database: ' : '';
+
+			return $all . ($out ? implode(', ', $out) : '-');
+		}
+
+		if ($var === 'host') {
+			return ($this->host === '%') ? 'any host (remote)' : 'localhost';
 		}
 
 		return parent::display($var);
@@ -493,8 +615,9 @@ class Pgsqluser extends Lxdb
 	static function createListNlist($parent, $view)
 	{
 		$nlist['adminer_f'] = '3%';
-		$nlist['nname'] = '30%';
-		$nlist['access_f'] = '67%';
+		$nlist['nname'] = '25%';
+		$nlist['host'] = '12%';
+		$nlist['access_f'] = '60%';
 
 		return $nlist;
 	}
@@ -504,7 +627,7 @@ class Pgsqluser extends Lxdb
 		$alist[] = "a=list&c=pgsqldb";
 		$alist[] = "a=list&c=pgsqluser";
 
-		if (KnPg::enabled()) {
+		if (KnPg::serverEnabled(KnPg::serverOf($parent))) {
 			$alist[] = "a=addform&c=pgsqluser";
 		}
 
@@ -532,24 +655,41 @@ class Pgsqlgrant extends Mysqlgrant
 	{
 	}
 
+	// the account's user keeps every database with all privileges
+	function isSelect()
+	{
+		return !KnPgUi::isAccount($this->getParentO());
+	}
+
 	static function add($parent, $class, $param)
 	{
-		KnPg::requireEnabled();
+		KnPg::requireEnabled($parent->syncserver ? $parent->syncserver : 'localhost');
 
 		return parent::add($parent, $class, $param);
 	}
+
+	function update($subaction, $param)
+	{
+		if (KnPgUi::isAccount($this->getParentO())) {
+			KnPg::fail("pgsql_account_user", $this->username);
+		}
+
+		return parent::update($subaction, $param);
+	}
 }
 
-// Admin > Server > PostgreSQL: install the server, its state
+// Server > PostgreSQL: install the server (the master or a slave), its state
 class Serverpgsql extends lxClass
 {
 	static $__ttype = "permanent";
 	static $__desc = array("S", "", "serverpgsql");
 
 	static $__desc_nname = array("n", "", "serverpgsql", "a=show");
+	static $__desc_pg_server_f = array("", "", "server");
 	static $__desc_pg_state_f = array("", "", "pgsql_state");
 	static $__desc_pg_version_f = array("", "", "pgsql_version");
 	static $__desc_pg_datadir_f = array("", "", "pgsql_datadir");
+	static $__desc_pg_remote_f = array("", "", "pgsql_remote");
 	static $__desc_pg_phpext_f = array("", "", "pgsql_phpext");
 	static $__desc_pg_adminer_f = array("", "", "pgsql_adminer");
 	static $__desc_pg_log_f = array("t", "", "pgsql_log");
@@ -577,17 +717,29 @@ class Serverpgsql extends lxClass
 		return $uflist;
 	}
 
-	static function status()
+	/** the server of this page (Server > <server> > PostgreSQL) */
+	function server()
 	{
+		$p = $this->getParentO();
+
+		return (is_object($p) && ((string)$p->nname !== '')) ? (string)$p->nname : 'localhost';
+	}
+
+	/** the state of $server, kept by the master for the pages of the clients */
+	static function status($server)
+	{
+		list(, $out) = KnPg::on($server, 'setup', array(array('status')));
 		$st = array();
 
-		foreach (kn_script_run('pgsql-setup', 'status') as $l) {
+		foreach ((array)$out as $l) {
 			$p = strpos($l, '=');
 
 			if ($p !== false) {
 				$st[substr($l, 0, $p)] = trim(substr($l, $p + 1));
 			}
 		}
+
+		KnPg::markServer($server, isset($st['ENABLED']) && ($st['ENABLED'] === 'yes'), isset($st['REMOTE']) && ($st['REMOTE'] === 'yes'));
 
 		return $st;
 	}
@@ -611,25 +763,32 @@ class Serverpgsql extends lxClass
 	}
 
 	/** the actions offered in the state $st */
-	static function actions($st)
+	static function actions($st, $server)
 	{
-		$installed = isset($st['INSTALLED']) && ($st['INSTALLED'] === 'yes');
-		$enabled = isset($st['ENABLED']) && ($st['ENABLED'] === 'yes');
+		$is = function ($k) use ($st) {
+			return isset($st[$k]) && ($st[$k] === 'yes');
+		};
 
 		$a = array('none' => '-- no change --');
 
-		if (isset($st['INSTALLING']) && ($st['INSTALLING'] === 'yes')) {
+		if ($is('INSTALLING')) {
 			return $a;
 		}
 
-		if (!$installed || !$enabled) {
+		if (!$is('INSTALLED') || !$is('ENABLED')) {
 			$a['install'] = 'Install PostgreSQL (packages of the distribution, PHP extension, Adminer)';
 		}
 
-		if ($installed) {
+		if ($is('INSTALLED')) {
 			$a['restart'] = 'Restart PostgreSQL';
 
-			if (!db_get_count('pgsqldb', '1 = 1')) {
+			if ($is('ENABLED')) {
+				$a[$is('REMOTE') ? 'remote-off' : 'remote-on'] = $is('REMOTE')
+					? 'Refuse remote connections (localhost only, port 5432 closed)'
+					: 'Allow remote connections (users with "Any host", SSL, port 5432 opened)';
+			}
+
+			if (!db_get_count('pgsqldb', "syncserver = '" . kn_sql_escape($server) . "'" . (KnPg::local($server) ? " OR syncserver = '' OR syncserver IS NULL" : ''))) {
 				$a['remove'] = 'Remove PostgreSQL (the data directory is kept)';
 			}
 		}
@@ -641,12 +800,17 @@ class Serverpgsql extends lxClass
 	{
 		kn_admin_only();
 
-		$st = self::status();
-		$log = is_file('/usr/local/lxlabs/kloxo/log/pgsql-setup.log') ? (string)@file_get_contents('/usr/local/lxlabs/kloxo/log/pgsql-setup.log') : '';
+		$server = $this->server();
+		$st = self::status($server);
+		list(, $log) = KnPg::on($server, 'setup', array(array('log')));
+		$log = implode("\n", (array)$log);
 
+		$vlist['pg_server_f'] = array('M', $server);
 		$vlist['pg_state_f'] = array('M', self::stateText($st));
 		$vlist['pg_version_f'] = array('M', (isset($st['VERSION']) && ($st['VERSION'] !== '')) ? $st['VERSION'] : '-');
 		$vlist['pg_datadir_f'] = array('M', isset($st['DATADIR']) ? $st['DATADIR'] : '-');
+		$vlist['pg_remote_f'] = array('M', (isset($st['REMOTE']) && ($st['REMOTE'] === 'yes'))
+			? 'allowed: ' . KnPg::connectHost($server) . ' (users with "Any host", SSL required)' : 'no (localhost only)');
 		$ext = array();
 
 		foreach (preg_split('/\s+/', isset($st['PHPEXT']) ? trim($st['PHPEXT']) : '', -1, PREG_SPLIT_NO_EMPTY) as $e) {
@@ -657,11 +821,11 @@ class Serverpgsql extends lxClass
 		$vlist['pg_phpext_f'] = array('M', $ext ? implode(', ', $ext) : '-');
 		$vlist['pg_adminer_f'] = array('M', (isset($st['ADMINER']) && ($st['ADMINER'] === 'yes')) ? 'installed (/thirdparty/adminer/)' : 'not installed');
 
-		if ($log !== '') {
-			$vlist['pg_log_f'] = array('M', substr($log, -4000));
+		if (trim($log) !== '') {
+			$vlist['pg_log_f'] = array('M', $log);
 		}
 
-		$vlist['pg_action_f'] = array('A', self::actions($st));
+		$vlist['pg_action_f'] = array('A', self::actions($st, $server));
 
 		return $vlist;
 	}
@@ -672,21 +836,25 @@ class Serverpgsql extends lxClass
 
 		kn_admin_only();
 
+		$server = $this->server();
 		$act = isset($param['pg_action_f']) ? (string)$param['pg_action_f'] : 'none';
-		$allowed = self::actions(self::status());
+		$allowed = self::actions(self::status($server), $server);
 
 		if (!isset($allowed[$act])) {
 			throw new lxException($login->getThrow("pgsql_error"), '', "action not available now: {$act}");
 		}
 
-		$map = array('install' => 'install-bg', 'restart' => 'restart', 'remove' => 'remove');
+		$map = array('install' => array('install-bg'), 'restart' => array('restart'), 'remove' => array('remove'),
+			'remote-on' => array('remote', 'on'), 'remote-off' => array('remote', 'off'));
 
 		if (isset($map[$act])) {
-			$out = kn_script_run('pgsql-setup', $map[$act], $ok);
+			list($ok, $out) = KnPg::on($server, 'setup', array($map[$act]));
 
 			if (!$ok) {
 				kn_script_fail($out, 'pgsql_error');
 			}
+
+			self::status($server);
 		}
 
 		$gbl->__this_redirect = $ghtml->getFullUrl("a=show");

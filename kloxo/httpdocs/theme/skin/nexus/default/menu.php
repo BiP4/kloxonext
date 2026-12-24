@@ -369,7 +369,7 @@ foreach (array('ftpuser', 'mailaccount', 'mysqldb', 'mysqluser') as $c) {
 }
 
 // KloxoNext - PostgreSQL, once installed from Admin > Server > PostgreSQL
-if (KnPg::enabled()) {
+if (KnPg::anyEnabled()) {
 	$kn_pair("PostgreSQL Databases", "frm_action=list&{C}frm_o_cname=pgsqldb");
 	$kn_pair("PostgreSQL Users", "frm_action=list&{C}frm_o_cname=pgsqluser");
 }

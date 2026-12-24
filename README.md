@@ -325,6 +325,23 @@ privileges on the tables, sequences and functions of the schema `public`, also o
 later. Nobody else may connect to the database. The data goes with the panel's backups of the
 client (`pg_dump` custom format).
 
+* **Account user.** Like the main MySQL user, every account gets a PostgreSQL user named after
+  it (`client1`), with all privileges on every database of the account, the new ones included.
+  Its password is the one of the main MySQL user. It is created with the first database (for
+  an existing account: with its next database or *Add User*); its privileges cannot be changed.
+* **Quota.** *PostgreSQL Databases* is a quota of the resource plans and of every client
+  (existing plans take the value of *MySQL Databases*).
+* **Remote access.** *PostgreSQL Server > Allow remote connections* makes the server listen on
+  every address and opens 5432/tcp in the firewall. Only the users with the host *Any host*
+  may then connect from outside, and only over SSL (`hostssl`, scram-sha-256; on AlmaLinux the
+  certificate of the panel). The others stay on localhost. The *Host* column of the databases
+  gives the address to connect to.
+* **Slave servers.** PostgreSQL is installed on every server from *Servers > (server) >
+  PostgreSQL Server*. The *PostgreSQL Server* of a client (*Servers* form of the client, from
+  the servers of its MySQL pool) says where its databases are made; changing it moves its
+  databases (with their data) and users to the new server. A failed move leaves everything on
+  the old server. The slave and the master must reach each other on 7779/tcp.
+
 ## Other panel pages
 
 * *Server > Services* – the services KloxoNext actually runs, with their real systemd state.

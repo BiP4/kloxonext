@@ -72,6 +72,12 @@ class Pgsqldb__pgsql extends lxDriverClass
 
 		if ($rc !== 0) {
 			log_log("backup", "- pg_dump failed for '{$db}'");
+
+			// moving to another server: nothing is changed without the data
+			if (!empty($this->main->__var_strict_restore)) {
+				lxfile_tmp_rm_rec($vd);
+				KnPg::fail("pgsql_error", "pg_dump {$db} failed");
+			}
 		}
 
 		return array($vd, array(basename($f)));
@@ -92,9 +98,14 @@ class Pgsqldb__pgsql extends lxDriverClass
 		lxshell_unzip('__system__', $vd, $docd);
 		$f = "{$vd}/pgsql-{$db}.dump";
 
-		if (!lxfile_exists($f)) {
+		if (!lxfile_exists($f) || !filesize($f)) {
 			log_log("restore", "- No {$f} file for the PostgreSQL database");
 			lxfile_tmp_rm_rec($vd);
+
+			// moving to another server: the old database stays (Pgsqldb::doupdateSwitchserver)
+			if (!empty($this->main->__var_strict_restore)) {
+				KnPg::fail("pgsql_error", "the dump of {$db} did not reach this server");
+			}
 
 			return;
 		}
@@ -111,8 +122,10 @@ class Pgsqldb__pgsql extends lxDriverClass
 
 		lxfile_tmp_rm_rec($vd);
 
-		// the privileges of the users on the restored objects
-		foreach (KnPgUi::grantRows("dbname = '" . kn_sql_escape($db) . "'") as $r) {
+		// the privileges of the users on the restored objects (rows of the master's panel)
+		$rows = isset($this->main->__var_grants) ? (array)$this->main->__var_grants : KnPgUi::grantRows("dbname = '" . kn_sql_escape($db) . "'");
+
+		foreach ($rows as $r) {
 			if (KnPg::roleExists($r['username'])) {
 				KnPg::exec(KnPg::revokeSql($r['username'], $db) . ";\n" . KnPg::grantSql($r['username'], $db, $r['privileges']), $db);
 			}
@@ -129,17 +142,28 @@ class Pgsqluser__pgsql extends lxDriverClass
 		return " LOGIN " . KnPg::passwordSql($this->main->dbpassword) . " CONNECTION LIMIT " . (($limit > 0) ? $limit : -1);
 	}
 
+	/** other hosts: a member of kn_remote (pg_hba: hostssl ... +kn_remote, see pgsql-setup) */
+	function knRemote()
+	{
+		$u = KnPg::id($this->main->username);
+
+		KnPg::run("DO $$ BEGIN CREATE ROLE kn_remote NOLOGIN; EXCEPTION WHEN duplicate_object THEN NULL; END $$");
+		KnPg::run(((isset($this->main->host) && ($this->main->host === '%')) ? "GRANT kn_remote TO {$u}" : "REVOKE kn_remote FROM {$u}"));
+	}
+
 	function dbactionAdd()
 	{
 		$u = KnPg::id($this->main->username);
 
 		// a restored backup finds the role there: it gets the password again
 		KnPg::run((KnPg::roleExists($this->main->username) ? "ALTER ROLE {$u}" : "CREATE ROLE {$u}") . $this->knOptions());
+		$this->knRemote();
 	}
 
 	function dbactionUpdate($subaction)
 	{
 		KnPg::run("ALTER ROLE " . KnPg::id($this->main->username) . $this->knOptions());
+		$this->knRemote();
 	}
 
 	function dbactionDelete()
@@ -158,6 +182,14 @@ class Pgsqluser__pgsql extends lxDriverClass
 			KnPg::exec("REASSIGN OWNED BY " . KnPg::id($name) . " TO " . KnPg::id($r[1]) . ";\nDROP OWNED BY " . KnPg::id($name), $r[0]);
 		}
 
+		// CONNECT / TEMPORARY on databases (shared catalog: not found above)
+		$acl = KnPg::run("SELECT DISTINCT d.datname FROM pg_database d, aclexplode(d.datacl) a"
+			. " WHERE a.grantee = (SELECT oid FROM pg_roles WHERE rolname = " . KnPg::lit($name) . ")");
+
+		foreach ($acl as $r) {
+			KnPg::exec("REVOKE ALL ON DATABASE " . KnPg::id($r[0]) . " FROM " . KnPg::id($name));
+		}
+
 		KnPg::run("DROP ROLE IF EXISTS " . KnPg::id($name));
 	}
 }
@@ -168,6 +200,14 @@ class Pgsqlgrant__pgsql extends lxDriverClass
 	{
 		$u = (string)$this->main->username;
 		$db = (string)$this->main->dbname;
+
+		// moved to another server: the users come before the databases, whose restore
+		// gives the privileges again (Pgsqldb__pgsql::do_restore)
+		if (!KnPg::dbExists($db) || !KnPg::roleExists($u)) {
+			log_log("pgsql", "grant {$u} on {$db}: not on this server yet");
+
+			return;
+		}
 
 		KnPg::run(KnPg::revokeSql($u, $db) . ";\n" . KnPg::grantSql($u, $db, $this->main->privileges), $db);
 	}

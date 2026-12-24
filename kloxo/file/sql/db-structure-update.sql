@@ -202,6 +202,8 @@ CREATE TABLE IF NOT EXISTS `pgsqluser` (
   `username` varchar(255) DEFAULT NULL,
   `dbpassword` varchar(255) DEFAULT NULL,
   `connlimit` varchar(255) DEFAULT NULL,
+  `host` varchar(255) DEFAULT NULL,
+  `account` varchar(255) DEFAULT NULL,
   `syncserver` varchar(255) DEFAULT NULL,
   `oldsyncserver` varchar(255) DEFAULT NULL,
   `olddeleteflag` varchar(255) DEFAULT NULL,
@@ -223,3 +225,15 @@ CREATE TABLE IF NOT EXISTS `pgsqlgrant` (
   KEY `parent_clname_pgsqlgrant` (`parent_clname`),
   KEY `dbname_pgsqlgrant` (`dbname`)
 ) DEFAULT CHARSET=latin1;
+
+-- KloxoNext - PostgreSQL: users from other hosts, the account's user, the server of a client, the quota
+ALTER TABLE `pgsqluser` ADD COLUMN IF NOT EXISTS `host` VARCHAR(255) NULL DEFAULT NULL;
+ALTER TABLE `pgsqluser` ADD COLUMN IF NOT EXISTS `account` VARCHAR(255) NULL DEFAULT NULL;
+ALTER TABLE `client` ADD COLUMN IF NOT EXISTS `pgsqldbsyncserver` VARCHAR(255) NULL DEFAULT NULL;
+ALTER TABLE `client` ADD COLUMN IF NOT EXISTS `priv_q_pgsqldb_num` VARCHAR(255) NULL DEFAULT NULL;
+ALTER TABLE `client` ADD COLUMN IF NOT EXISTS `used_q_pgsqldb_num` VARCHAR(255) NULL DEFAULT NULL;
+-- the PostgreSQL databases a client may have: as many as MySQL ones, until changed (plans: fixResourcePlan())
+UPDATE `client` SET `priv_q_pgsqldb_num` = `priv_q_mysqldb_num` WHERE `priv_q_pgsqldb_num` IS NULL;
+UPDATE `client` c SET c.`used_q_pgsqldb_num` = (SELECT COUNT(*) FROM `pgsqldb` d WHERE d.`parent_clname` = CONCAT('client-', c.`nname`)) WHERE c.`used_q_pgsqldb_num` IS NULL;
+UPDATE `pgsqluser` SET `host` = 'localhost' WHERE `host` IS NULL;
+UPDATE `pgsqluser` SET `account` = 'off' WHERE `account` IS NULL;

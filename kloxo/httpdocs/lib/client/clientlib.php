@@ -581,7 +581,7 @@ class Client extends ClientBase
 			$this->getMysqlDbAdmin($alist);
 
 			// KloxoNext - PostgreSQL, once installed from Admin > Server > PostgreSQL
-			if (KnPg::enabled()) {
+			if (KnPg::anyEnabled()) {
 				$alist[] = "a=list&c=pgsqldb";
 				$alist[] = "a=list&c=pgsqluser";
 			}

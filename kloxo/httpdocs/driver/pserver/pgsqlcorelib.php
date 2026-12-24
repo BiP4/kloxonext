@@ -18,6 +18,14 @@
 //
 // The panel runs the SQL as the 'postgres' system user (peer authentication), the
 // statements on the standard input of psql (no password on a command line).
+//
+// Servers: PostgreSQL is installed per server (Server > PostgreSQL, a slave too). A client
+// works on one of them (client pgsqldbsyncserver, else the first server of its database
+// pool that has PostgreSQL); the drivers run there, what the pages read or do on the
+// server goes through KnPg::on() (local call, or the master -> slave call).
+//
+// Account user: like the MySQL user of the account, a client has a PostgreSQL user named
+// after it (no prefix: 'client'), with all privileges on every database of the client.
 
 include_once __DIR__ . '/dbuicommonlib.php';
 include_once __DIR__ . '/mysqluserlib.php';
@@ -27,18 +35,234 @@ class KnPg
 	const MAXDB = 55;    // 63 (NAMEDATALEN - 1) less '__owner'
 	const MAXUSER = 63;
 
+	const CONF = '/usr/local/lxlabs/kloxo/etc/conf';
+
+	/** PostgreSQL installed on this machine */
 	static function enabled()
 	{
-		return is_file('/usr/local/lxlabs/kloxo/etc/conf/pgsql.enabled');
+		return is_file(self::CONF . '/pgsql.enabled');
 	}
 
-	static function requireEnabled()
+	/** remote connections allowed on this machine */
+	static function remoteOn()
+	{
+		return is_file(self::CONF . '/pgsql.remote');
+	}
+
+	static function local($server)
+	{
+		return ((string)$server === '') || ($server === 'localhost') || isLocalhost($server);
+	}
+
+	/** the other servers with PostgreSQL, as the master knows them: [server => [remote => bool]] */
+	static function slaves()
+	{
+		$d = json_decode((string)@file_get_contents(self::CONF . '/pgsql-servers.json'), true);
+
+		return is_array($d) ? $d : array();
+	}
+
+	/** the master writes the state of a server (Server > PostgreSQL shows it) */
+	static function markServer($server, $enabled, $remote)
+	{
+		if (self::local($server)) {
+			return;
+		}
+
+		$d = self::slaves();
+		unset($d[$server]);
+
+		if ($enabled) {
+			$d[$server] = array('remote' => (bool)$remote);
+		}
+
+		ksort($d);
+		@file_put_contents(self::CONF . '/pgsql-servers.json', json_encode($d));
+	}
+
+	/** every server with PostgreSQL: [server => remote] */
+	static function servers()
+	{
+		$out = self::enabled() ? array('localhost' => self::remoteOn()) : array();
+
+		foreach (self::slaves() as $s => $i) {
+			if (!isset($out[$s])) {
+				$out[$s] = !empty($i['remote']);
+			}
+		}
+
+		return $out;
+	}
+
+	static function anyEnabled()
+	{
+		return (bool)self::servers();
+	}
+
+	static function serverEnabled($server)
+	{
+		return self::local($server) ? self::enabled() : isset(self::slaves()[$server]);
+	}
+
+	static function serverRemote($server)
+	{
+		$all = self::servers();
+
+		return self::local($server) ? self::remoteOn() : !empty($all[$server]);
+	}
+
+	/** the error of the panel (also on a slave, where nobody is logged in) */
+	static function fail($key, $extra = '')
 	{
 		global $login;
 
-		if (!self::enabled()) {
-			throw new lxException($login->getThrow("pgsql_not_installed"), '', '');
+		// a slave has no texts loaded: the master shows the message
+		$text = is_object($login) ? $login->getThrow($key) : (($key === 'pgsql_error') ? 'PostgreSQL' : $key);
+
+		throw new lxException($text, '', $extra);
+	}
+
+	static function requireEnabled($server = 'localhost')
+	{
+		if (!self::serverEnabled($server)) {
+			self::fail("pgsql_not_installed", self::local($server) ? '' : $server);
 		}
+	}
+
+	/** KnPg::$func(...$args) on $server: here, or on the slave */
+	static function on($server, $func, $args = array())
+	{
+		if (self::local($server)) {
+			return call_user_func_array(array('KnPg', $func), $args);
+		}
+
+		return rl_exec_get(null, $server, array('KnPg', $func), $args);
+	}
+
+	/** the PostgreSQL server of a client */
+	static function serverOf($client)
+	{
+		$s = isset($client->pgsqldbsyncserver) ? (string)$client->pgsqldbsyncserver : '';
+
+		if (($s !== '') && self::serverEnabled($s)) {
+			return $s;
+		}
+
+		foreach (self::candidates($client) as $c) {
+			return $c;
+		}
+
+		return ($s !== '') ? $s : 'localhost';
+	}
+
+	/** the servers a client may work on: its database pool, with PostgreSQL (localhost first) */
+	static function candidates($client)
+	{
+		$pool = array();
+
+		try {
+			$pool = (array)$client->getServerList('mysqldb');
+		} catch (Exception $e) {
+		}
+
+		if (!$pool || $client->isAdmin()) {
+			$pool = array_merge(array('localhost'), $pool, array_keys(self::slaves()));
+		}
+
+		$out = array();
+
+		foreach ($pool as $p) {
+			if (self::serverEnabled($p) && !in_array($p, $out, true)) {
+				$out[] = $p;
+			}
+		}
+
+		usort($out, function ($a, $b) { return ($b === 'localhost') - ($a === 'localhost'); });
+
+		return $out;
+	}
+
+	/** the host the users connect to: localhost, or the server's name when remote is on */
+	static function connectHost($server)
+	{
+		if (!self::serverRemote($server)) {
+			return 'localhost';
+		}
+
+		$h = self::local($server) ? trim((string)@exec('hostname -f 2>/dev/null')) : getFQDNforServer($server);
+
+		return ($h !== '' ? $h : 'localhost') . ':5432';
+	}
+
+	// ------------------------------------------------------------ run on the server (KnPg::on)
+
+	/** sh /script/pgsql-setup <args>: [ok, lines] */
+	static function setup($args)
+	{
+		$out = kn_script_run('pgsql-setup', (array)$args, $ok);
+
+		return array($ok, $out);
+	}
+
+	static function adminerInstalled()
+	{
+		return is_file('/usr/local/lxlabs/kloxo/httpdocs/thirdparty/adminer/index.php');
+	}
+
+	static function adminerPath($user, $pass, $db)
+	{
+		return kn_adminer_sso_url($user, $pass, $db);
+	}
+
+	/** the address of the panel on $server ('' here) */
+	static function panelBase($server)
+	{
+		if (self::local($server)) {
+			return '';
+		}
+
+		$https = !empty($_SERVER['HTTPS']) && ($_SERVER['HTTPS'] !== 'off');
+
+		return ($https ? 'https://' : 'http://') . getFQDNforServer($server) . ':' . get_kloxo_port($https ? 'ssl' : 'nonssl');
+	}
+
+	/** Adminer of $server, signed in as $user */
+	static function adminerUrl($server, $user, $pass, $db)
+	{
+		return self::panelBase($server) . self::on($server, 'adminerPath', array($user, $pass, $db));
+	}
+
+	/** a database and its owner role removed (a copy left by a failed move) */
+	static function dropDatabase($db)
+	{
+		if (self::dbExists($db)) {
+			self::run("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = " . self::lit($db) . " AND pid <> pg_backend_pid()");
+			self::run("DROP DATABASE IF EXISTS " . self::id($db));
+		}
+
+		self::exec("DROP ROLE IF EXISTS " . self::id(self::owner($db)));
+
+		return true;
+	}
+
+	/** a plain SQL dump (.sql.gz) handed to the master's file transfer */
+	static function dumpServ($db)
+	{
+		$dir = '/tmp/kn-pgdump';
+		@mkdir($dir, 0700, true);
+
+		// what an earlier download left
+		foreach ((array)glob("{$dir}/*.sql.gz") as $old) {
+			if (filemtime($old) < time() - 3600) {
+				@unlink($old);
+			}
+		}
+
+		$f = "{$dir}/" . bin2hex(random_bytes(8)) . '.sql.gz';
+		exec('cd / && runuser -u postgres -- pg_dump --no-owner --no-privileges -d ' . escapeshellarg($db)
+			. ' 2>/dev/null | gzip -c > ' . escapeshellarg($f));
+
+		return cp_fileserv($f);
 	}
 
 	static function validName($n, $max)
@@ -61,10 +285,8 @@ class KnPg
 	/** quoted identifier (the names were validated: [a-z0-9_]) */
 	static function id($n)
 	{
-		global $login;
-
 		if (!preg_match('/^[a-z0-9_]{1,63}$/', (string)$n)) {
-			throw new lxException($login->getThrow("pgsql_error"), '', "invalid name: {$n}");
+			self::fail("pgsql_error", "invalid name: {$n}");
 		}
 
 		return '"' . $n . '"';
@@ -125,14 +347,12 @@ class KnPg
 	/** exec(), an error thrown */
 	static function run($sql, $db = 'postgres')
 	{
-		global $login;
-
 		list($ok, $rows, $err) = self::exec($sql, $db);
 
 		if (!$ok) {
 			log_log("pgsql", "{$db}: {$err}");
 
-			throw new lxException($login->getThrow("pgsql_error"), '', preg_replace('/^psql:[^:]*:\d+: /m', '', $err));
+			self::fail("pgsql_error", preg_replace('/^psql:[^:]*:\d+: /m', '', $err));
 		}
 
 		return $rows;
@@ -181,23 +401,42 @@ class KnPg
 		return 'PASSWORD ' . self::lit(($v !== null) ? $v : (string)$pass);
 	}
 
-	/** bytes of every database (one query per page) */
+	/** bytes of every database of this server */
 	static function sizes()
 	{
-		static $cache = null;
+		$out = array();
 
-		if ($cache === null) {
-			$cache = array();
+		foreach (self::run("SELECT datname, pg_database_size(datname) FROM pg_database WHERE NOT datistemplate") as $r) {
+			$out[$r[0]] = (int)$r[1];
+		}
 
+		return $out;
+	}
+
+	/** sizes() of $server, once per page */
+	static function sizesOn($server)
+	{
+		static $cache = array();
+
+		$k = self::local($server) ? 'localhost' : (string)$server;
+
+		if (!isset($cache[$k])) {
 			try {
-				foreach (self::run("SELECT datname, pg_database_size(datname) FROM pg_database WHERE NOT datistemplate") as $r) {
-					$cache[$r[0]] = (int)$r[1];
-				}
+				$cache[$k] = (array)self::on($k, 'sizes');
 			} catch (Exception $e) {
+				$cache[$k] = array();
 			}
 		}
 
-		return $cache;
+		return $cache[$k];
+	}
+
+	/** the user of the account of a client ('client'; none for the administrator) */
+	static function accountName($client)
+	{
+		$p = self::prefix($client);
+
+		return ($p === '') ? null : rtrim($p, '_');
 	}
 
 	/** prefix of the users and databases of a client: '<client>_' (none for the administrator) */
@@ -414,8 +653,11 @@ class KnPgUi
 	{
 		$users = array();
 
+		// the account's user is given every database anyway
 		foreach ((array)$client->getList('pgsqluser') as $u) {
-			$users[$u->nname] = $u->nname;
+			if (!self::isAccount($u)) {
+				$users[$u->nname] = $u->nname;
+			}
 		}
 
 		if ($dbname !== null) {
@@ -466,7 +708,7 @@ class KnPgUi
 			// the database's name, as for MySQL
 			$name = KnPg::prefixed($client, ($name === '') ? preg_replace('/^' . preg_quote(KnPg::prefix($client), '/') . '/', '', (string)$dbname) : $name);
 
-			Pgsqluser::checkNew($name);
+			Pgsqluser::checkNew($name, $client);
 
 			$pass = trim(isset($param['dbpassword']) ? (string)$param['dbpassword'] : '');
 			validate_password($pass);
@@ -490,7 +732,7 @@ class KnPgUi
 		KnDbUi::applyPlan($client, $plan, $dbname, 'pgsqluser', 'pgsqlgrant');
 	}
 
-	/** the users that may use $db: [name => privileges] */
+	/** the users that may use $db: [name => privileges] (the account's user first) */
 	static function users($db)
 	{
 		$out = array();
@@ -501,7 +743,111 @@ class KnPgUi
 
 		ksort($out);
 
+		$acc = self::accountOf($db->getParentO());
+
+		if (($acc !== null) && isset($out[$acc])) {
+			$out = array($acc => $out[$acc]) + $out;
+		}
+
 		return $out;
+	}
+
+	static function isAccount($user)
+	{
+		return is_object($user) && isset($user->account) && ($user->account === 'on');
+	}
+
+	/** the name of the account's user of $client, when it has one */
+	static function accountOf($client)
+	{
+		$name = is_object($client) ? KnPg::accountName($client) : null;
+
+		if ($name === null) {
+			return null;
+		}
+
+		$users = (array)$client->getList('pgsqluser');
+
+		return (isset($users[$name]) && self::isAccount($users[$name])) ? $name : null;
+	}
+
+	/**
+	 * The account's user of $client, made when missing (the password of the MySQL user of
+	 * the account, else a random one), given all privileges on every database of the client.
+	 * Nothing written: the caller saves.
+	 */
+	static function ensureAccount($client)
+	{
+		$name = KnPg::accountName($client);
+
+		if ($name === null) {
+			return null;
+		}
+
+		$users = (array)$client->getList('pgsqluser');
+
+		if (!isset($users[$name])) {
+			// the name taken elsewhere (an administrator's user, a role of the server)
+			if (exists_in_db(null, 'pgsqluser', $name) || KnPg::on(KnPg::serverOf($client), 'roleExists', array($name))) {
+				log_log("pgsql", "account user {$name}: the name is taken");
+
+				return null;
+			}
+
+			$primary = method_exists($client, 'getPrimaryDb') ? $client->getPrimaryDb() : null;
+			$pass = ($primary && ((string)$primary->dbpassword !== '')) ? (string)$primary->dbpassword : bin2hex(random_bytes(10));
+
+			Pgsqluser::$knAccount = true;
+
+			try {
+				do_desc_add($client, 'pgsqluser', array('nname' => $name, 'dbpassword' => $pass, 'connlimit' => '0', 'host' => 'localhost'));
+			} finally {
+				Pgsqluser::$knAccount = false;
+			}
+
+			$users = (array)$client->getList('pgsqluser');
+		}
+
+		if (!isset($users[$name]) || !self::isAccount($users[$name])) {
+			return null;
+		}
+
+		$given = array();
+
+		foreach ((array)$users[$name]->getList('pgsqlgrant') as $g) {
+			$given[$g->dbname] = true;
+		}
+
+		foreach ((array)$client->getList('pgsqldb') as $d) {
+			if (!isset($given[$d->dbname])) {
+				do_desc_add($users[$name], 'pgsqlgrant', array('dbname' => $d->dbname, 'privileges' => 'ALL'));
+			}
+		}
+
+		return $name;
+	}
+
+	/**
+	 * Moves the PostgreSQL databases and users of $client to $server. The databases first
+	 * (dump on the old server, restore on the new one; on the old one they go with their
+	 * owner roles), then the users: their roles made on the new server get their access to
+	 * the databases already there, and nothing is left of them on the old one.
+	 */
+	static function switchServer($client, $server)
+	{
+		KnPg::requireEnabled($server);
+
+		foreach ((array)$client->getList('pgsqldb') as $d) {
+			if ((string)$d->syncserver !== (string)$server) {
+				$d->doupdateSwitchserver(array('syncserver' => $server));
+			}
+		}
+
+		foreach ((array)$client->getList('pgsqluser') as $u) {
+			if ((string)$u->syncserver !== (string)$server) {
+				$u->doupdateSwitchserver(array('syncserver' => $server));
+			}
+		}
 	}
 
 	/** the page of $db in the context of the current page (client / admin) */
@@ -519,13 +865,24 @@ class KnPgUi
 	{
 		$out = '';
 
-		foreach (self::users($db) as $u => $p) {
-			$out .= '<span class="kn-db-user" title="' . KnPg::h(str_replace(',', ', ', $p)) . '">' . KnPg::h($u)
-				. ' <small>(' . KnPg::h(self::short($p)) . ')</small></span>';
+		$acc = self::accountOf($db->getParentO());
+		$remote = array();
+
+		foreach ((array)$db->getParentO()->getList('pgsqluser') as $o) {
+			$remote[$o->nname] = (isset($o->host) && ($o->host === '%'));
 		}
 
-		if ($out === '') {
-			$out = '<span class="kn-db-nouser">No associated user</span>';
+		$users = self::users($db);
+
+		foreach ($users as $u => $p) {
+			$tags = (($u === $acc) ? ' <small>(account)</small>' : '') . (!empty($remote[$u]) ? ' <small>[remote]</small>' : '');
+			$out .= '<span class="kn-db-user" title="' . KnPg::h(str_replace(',', ', ', $p)) . '">' . KnPg::h($u)
+				. ' <small>(' . KnPg::h(self::short($p)) . ')</small>' . $tags . '</span>';
+		}
+
+		// the account's user may use every database: none other is "no associated user"
+		if (!$users || (array_keys($users) === array($acc))) {
+			$out .= '<span class="kn-db-nouser">No associated user</span>';
 		}
 
 		return '<div class="kn-db-users">' . $out . '</div><div class="kn-db-useradd">'
@@ -542,17 +899,23 @@ class KnPgUi
 
 		$out = '';
 
-		// Adminer as the first user with all privileges (else the first user)
-		if (is_dir('/usr/local/lxlabs/kloxo/httpdocs/thirdparty/adminer')) {
+		// Adminer of the database's server, as the first user with all privileges (else the first user)
+		$server = $db->syncserver ? (string)$db->syncserver : 'localhost';
+
+		if (!KnPg::local($server) || KnPg::adminerInstalled()) {
 			$users = self::users($db);
 			$pick = array_search('ALL', $users, true);
 			$pick = ($pick !== false) ? $pick : array_key_first($users);
 			$list = (array)$db->getParentO()->getList('pgsqluser');
 
-			if (($pick !== null) && isset($list[$pick])) {
-				$out .= $b(kn_adminer_sso_url($pick, $list[$pick]->dbpassword, $db->dbname), 'Adminer', "Adminer as {$pick}", 'pma', true);
-			} else {
-				$out .= $b(kn_adminer_sso_url('', '', $db->dbname), 'Adminer', 'Adminer (sign in with a user of the database)', 'pma', true);
+			try {
+				if (($pick !== null) && isset($list[$pick])) {
+					$out .= $b(KnPg::adminerUrl($server, $pick, $list[$pick]->dbpassword, $db->dbname), 'Adminer', "Adminer as {$pick}", 'pma', true);
+				} else {
+					$out .= $b(KnPg::adminerUrl($server, '', '', $db->dbname), 'Adminer', 'Adminer (sign in with a user of the database)', 'pma', true);
+				}
+			} catch (Exception $e) {
+				// the server does not answer: no Adminer button
 			}
 		}
 
@@ -564,10 +927,13 @@ class KnPgUi
 		return '<div class="kn-db-actions">' . $out . '</div>';
 	}
 
-	/** streams a plain SQL dump (pg_dump, no owners / grants) as .sql.gz */
+	/** streams a plain SQL dump (pg_dump, no owners / grants) as .sql.gz, from the database's server */
 	static function download($db)
 	{
-		$cmd = 'cd / && runuser -u postgres -- pg_dump --no-owner --no-privileges -d ' . escapeshellarg($db->dbname) . ' 2>/dev/null | gzip -c';
+		$server = $db->syncserver ? (string)$db->syncserver : 'localhost';
+
+		// made on the slave before anything is sent (an error is still a page)
+		$pass = KnPg::local($server) ? null : KnPg::on($server, 'dumpServ', array($db->dbname));
 
 		while (@ob_end_clean()) {
 			;
@@ -577,7 +943,11 @@ class KnPgUi
 		header('Content-Disposition: attachment; filename="' . $db->dbname . '-' . date('Ymd-His') . '.sql.gz"');
 		header('Cache-Control: no-store');
 
-		passthru($cmd);
+		if ($pass === null) {
+			passthru('cd / && runuser -u postgres -- pg_dump --no-owner --no-privileges -d ' . escapeshellarg($db->dbname) . ' 2>/dev/null | gzip -c');
+		} else {
+			printFromFileServ($server, $pass);
+		}
 
 		exit;
 	}

@@ -400,6 +400,7 @@ class pserver extends pservercore {
 
 		$alist[] = "a=show&o=serverweb";
 		$alist[] = "a=show&o=serverftp";
+		$alist[] = "a=show&o=serverpgsql";
 
 		if ($login->isAdmin()) {
 			$alist[] = "a=list&c=phpmodule";

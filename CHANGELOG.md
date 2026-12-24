@@ -4,6 +4,24 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
 
 ## 2026-12-24
 
+### PostgreSQL: account user, quota, remote access, slave servers
+- Account user: every account gets a PostgreSQL user with its name and the password of the
+  main MySQL user, with all privileges on every database of the account (the new ones too);
+  shown as *(account)*, its privileges cannot be changed.
+- *PostgreSQL Databases* quota in the resource plans and the client limits (existing plans
+  and clients take the MySQL value; `fixresourceplan` fills it).
+- Remote access per server (`sh /script/pgsql-setup remote on|off`, or from *PostgreSQL
+  Server*): listens on every address, opens 5432/tcp, `hostssl` with scram-sha-256 for the
+  role `kn_remote`; a user with the host *Any host* is a member of it. SSL with the panel
+  certificate on AlmaLinux. The *Host* column shows where to connect.
+- Slave servers: PostgreSQL installed and managed on every server; *PostgreSQL Server* of a
+  client chooses where its databases are made; changing it moves the databases (with their
+  data), users and grants; a failed move rolls back. Optimize, Reindex, Backup and Adminer
+  work on the server of the database. The server page shows the log of `pgsql-setup`.
+- Deleting a user also revokes its database privileges (a role with database ACLs could not
+  be dropped).
+- Tested on AlmaLinux 10 (PostgreSQL 16, master + slave), AlmaLinux 9 and Ubuntu 26.04.
+
 ### PostgreSQL
 - Not part of the default installation: *Databases > PostgreSQL Server* installs it in the
   background (`sh /script/pgsql-setup install|status|restart|remove`), or

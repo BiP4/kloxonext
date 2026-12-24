@@ -21,6 +21,7 @@ abstract class ClientCore extends Resourcecore
 	static $__desc_websyncserver = array("","",  "web_server");
 	static $__desc_mmailsyncserver = array("","",  "mail_server");
 	static $__desc_mysqldbsyncserver = array("","",  "mysql_server");
+	static $__desc_pgsqldbsyncserver = array("","",  "pgsql_server");
 	static $__desc_openvzostemplate_list = array("", "",  "openvz_template_list");
 	static $__desc_xenostemplate_list = array("", "",  "xen_template_list");
 	static $__desc_disable_admin = array("f", "",  "disable_admin_login");
@@ -162,6 +163,15 @@ abstract class ClientCore extends Resourcecore
 			$mmail->doupdateSwitchserver($nparam);
 		}
 
+		// KloxoNext - PostgreSQL users and databases go to the new PostgreSQL server
+		if (!empty($param['pgsqldbsyncserver']) && ($param['pgsqldbsyncserver'] !== KnPg::serverOf($this))) {
+			KnPgUi::switchServer($this, $param['pgsqldbsyncserver']);
+		}
+
+		if (!empty($param['pgsqldbsyncserver'])) {
+			$this->pgsqldbsyncserver = $param['pgsqldbsyncserver'];
+		}
+
 		$mysqldblist = $this->getList('mysqldb');
 		$nparam['syncserver'] = $param['mysqldbsyncserver'];
 
@@ -257,6 +267,17 @@ abstract class ClientCore extends Resourcecore
 		$vlist['websyncserver'] = array('s', $wlist);
 		$vlist['mmailsyncserver'] = array('s', $mlist);
 		$vlist['mysqldbsyncserver'] = array('s',$mylist);
+
+		// KloxoNext - the servers of the pool with PostgreSQL (Server > PostgreSQL)
+		$pglist = array_values(array_filter((array)$mylist, array('KnPg', 'serverEnabled')));
+
+		if ($pglist) {
+			if ($obj && (!isset($obj->pgsqldbsyncserver) || !in_array($obj->pgsqldbsyncserver, $pglist, true))) {
+				$obj->pgsqldbsyncserver = KnPg::serverOf($obj);
+			}
+
+			$vlist['pgsqldbsyncserver'] = array('s', $pglist);
+		}
 		$vlist['dnssyncserver_list'] = array('U', $dnslist);
 		$list = lx_merge_good($wlist, $mlist, $mylist, $dnslist);
 		$sinfo = pservercore::createServerInfo($list);

@@ -26,6 +26,7 @@ abstract class Resourcecore extends Lxclient
 //	static $__desc_subweb_a_num =  array("q", "",  "subdomain:number_of_subdomains");
 	static $__desc_cron_minute_flag = array("q", "", "allow_minute_management_for_cron");
 	static $__desc_mysqldb_num = array("q", "", "mysqldb:mysql_databases");
+	static $__desc_pgsqldb_num = array("q", "", "pgsqldb:pgsql_databases");
 	static $__desc_addondomain_num = array("q", "", "pointer:number_of_pointer_domains");
 	static $__desc_mysqldb_usage = array("D", "", "mysqldisk:mysql_disk_usage", "");
 //	static $__desc_mssqldb_num = array("q", "",  "mssqldb:mssql_databases");
