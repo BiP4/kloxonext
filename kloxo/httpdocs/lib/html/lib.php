@@ -6579,6 +6579,18 @@ function setInstallMailserver($nolog = null)
 		log_cleanup("- Outgoing IPs and SPF records (sh /script/mail-ips)", $nolog);
 		exec("sh /script/mail-ips --nolog=yes >/dev/null 2>&1");
 	}
+
+	// mail.<domain> with the certificate of the domain (TLS SNI); outgoing mail keeps the
+	// server name in HELO (servers set up before setup-mail wrote smtp_helo_name)
+	if (is_dir("/etc/postfix/kloxo") && is_dir("/etc/dovecot/kloxo")) {
+		log_cleanup("- mail.<domain> certificates (sh /script/fixmail-sni)", $nolog);
+
+		if (trim((string)shell_exec("postconf -n smtp_helo_name 2>/dev/null")) === '') {
+			exec("postconf -e 'smtp_helo_name = \$myhostname' >/dev/null 2>&1");
+		}
+
+		exec("sh /script/fixmail-sni >/dev/null 2>&1");
+	}
 }
 
 function setInitialServer($nolog = null)

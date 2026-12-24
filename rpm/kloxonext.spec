@@ -136,5 +136,37 @@ exit 0
 /script
 
 %changelog
+* Thu Dec 24 2026 KloxoNext <noreply@github.com> - 9.1.0-1
+- Mail: mail.<domain> and <domain> served with the SSL certificate of the domain on
+  25/465/587/110/143/993/995 (TLS SNI: Postfix tls_server_sni_maps, Dovecot local_name),
+  rebuilt when a certificate or a domain is added, removed or renewed (fixmail-sni)
+- Mail: outgoing mail always uses the server name in HELO (smtp_helo_name = $myhostname)
+- Mail: sent from every public IPv4 of the server (random per message) and over IPv6;
+  addresses to skip in Mail Server Settings; NAT map honoured
+- Mail: SPF Automatic IPs lists every public IPv4/IPv6 and follows changes; SPF redirect
+  syntax fixed; Mail Server Settings re-applies the domain keys
+- PostgreSQL (optional, installed from the admin panel or setup.sh --with-postgresql):
+  databases, users, privilege sets, Optimize / Reindex / Backup, Adminer single sign-on,
+  client backups
+- PostgreSQL: account user with access to every database of the account, PostgreSQL
+  Databases quota in resource plans, remote access over SSL per server, slave servers
+  (install, choose per client, move databases with data, rollback on failure)
+- MySQL Databases page like cPanel: users per database with host, size, phpMyAdmin,
+  Check / Optimize / Repair / Backup / Permissions, Add User, privilege sets, resource
+  limits; MySQL users apart from databases; account user gets every new database
+- MySQL: password change of a database user works on MariaDB 10.4+ (ALTER USER)
+- IP addresses: every public IPv4 and IPv6 of the server read, one row each (private,
+  temporary and bridge addresses left out; Ubuntu read like EL)
+- DNS: automatic AAAA records with the server's public IPv6 for every domain
+- Dedicated IPv4 / IPv6 per client (Exclusive Client): A/AAAA, nginx/Apache and outgoing
+  mail on the client's own addresses
+- DNSSEC for domains and reverse zones (BIND inline signing, DS / DNSKEY shown)
+- Cron tasks: for the administrator and for clients with Cron Manage, values and commands
+  checked, delete fixed, All Cron Tasks page
+- Sidebar menu in a client's context without duplicated entries
+- Security: script arguments from forms checked (kn_script_run), sha256 state files,
+  GitHub actions pinned to commit SHAs
+- Tested on AlmaLinux 9, AlmaLinux 10 and Ubuntu 26.04
+
 * Sat Oct 24 2026 KloxoNext <noreply@github.com> - 9.0.0-1
 - First KloxoNext package: replaces Kloxo Next Generation 8.x (migration to KloxoNext)

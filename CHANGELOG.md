@@ -2,7 +2,7 @@
 
 All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCommunity/kloxo).
 
-## 2026-12-24
+## 2026-12-24 - version 9.1.0
 
 ### Mail: mail.<domain> over SSL/TLS
 - IMAP/POP3/SMTP (25, 465, 587, 110, 143, 993, 995) answer `mail.<domain>` and `<domain>` with
@@ -11,6 +11,7 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
   certificate is added, removed or renewed; `sh /script/fixmail-sni [--show]`.
 - Outgoing mail keeps the server name in HELO (`smtp_helo_name = $myhostname`, the reverse DNS
   name).
+- Cleanup (also the RPM update) applies both on servers set up before.
 - Tested on AlmaLinux 9 (Postfix 3.5), AlmaLinux 10 (Postfix 3.8, lmdb) and Ubuntu 26.04
   (Dovecot 2.4).
 
