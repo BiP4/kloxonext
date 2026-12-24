@@ -383,6 +383,9 @@ class SslCert extends Lxdb
 
 			lxshell_return("sh", "/script/fixweb", "--domain={$name}");
 			createRestartFile("restart-web");
+
+			// mail.<domain> back to the certificate of the server
+			KnMail::scheduleRebuild();
 		}
 	}
 
@@ -466,6 +469,9 @@ class SslCert extends Lxdb
 					$this->createDomainSSL();
 				}
 		}
+
+		// the certificate for mail.<domain> too (Postfix / Dovecot SNI)
+		KnMail::scheduleRebuild();
 	}
 
 	function createDomainSSL()

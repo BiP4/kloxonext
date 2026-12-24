@@ -163,3 +163,7 @@ foreach($slist as $b) {
 }
 
 
+
+// KloxoNext - renewed certificates for mail.<domain> (Postfix / Dovecot SNI)
+print("- Process for mail (mail.<domain>) SSL files\n");
+KnMail::applySni();

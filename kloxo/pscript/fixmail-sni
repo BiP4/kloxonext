@@ -1,0 +1,9 @@
+#!/bin/bash
+[ -z "$BASH_VERSION" ] && exec /bin/bash "$0" "$@"
+
+#    KloxoNext - mail.<domain> with the SSL certificate of the domain for IMAP/POP3/SMTP
+#    (TLS SNI in Postfix and Dovecot); outgoing mail keeps the server name (reverse DNS).
+#    --show lists the names without changing anything.
+
+. /script/directory
+lxphp.exe ../bin/misc/mail-sni.php "$@"

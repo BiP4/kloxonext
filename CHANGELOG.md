@@ -4,6 +4,16 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
 
 ## 2026-12-24
 
+### Mail: mail.<domain> over SSL/TLS
+- IMAP/POP3/SMTP (25, 465, 587, 110, 143, 993, 995) answer `mail.<domain>` and `<domain>` with
+  the SSL certificate of the domain (TLS SNI: Postfix `tls_server_sni_maps`, Dovecot
+  `local_name`); the other names keep the certificate of the server. Rebuilt when a domain
+  certificate is added, removed or renewed; `sh /script/fixmail-sni [--show]`.
+- Outgoing mail keeps the server name in HELO (`smtp_helo_name = $myhostname`, the reverse DNS
+  name).
+- Tested on AlmaLinux 9 (Postfix 3.5), AlmaLinux 10 (Postfix 3.8, lmdb) and Ubuntu 26.04
+  (Dovecot 2.4).
+
 ### PostgreSQL: account user, quota, remote access, slave servers
 - Account user: every account gets a PostgreSQL user with its name and the password of the
   main MySQL user, with all privileges on every database of the account (the new ones too);

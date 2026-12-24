@@ -157,6 +157,17 @@ Every change made in the panel regenerates `/etc/postfix/kloxo/*` and `/etc/dove
 from the Kloxo database (see `httpdocs/lib/php/mailmapslib.php`). `sh /script/setup-mail`
 re-applies the whole configuration; it adapts to Dovecot 2.3 (EL) and 2.4 (Ubuntu 26.04).
 
+### mail.<domain> with the certificate of the domain
+
+Clients may use `mail.<domain>` (or `<domain>`) as the IMAP/POP3/SMTP server: Postfix
+(`tls_server_sni_maps`) and Dovecot (`local_name`) answer that name with the SSL certificate of
+the domain (*Domain > SSL*; the Let's Encrypt form includes `mail.<domain>`), all the other
+names with the certificate of the server. Only a certificate valid for the name, not expired and
+matching its key is used (wildcards too). It follows the certificate: added, removed or renewed
+(`fixssl`); `sh /script/fixmail-sni` rebuilds it, `--show` lists the names.
+Outgoing mail always introduces itself with the server name (`smtp_helo_name = $myhostname`,
+the name of the reverse DNS), whatever name the client used.
+
 ### Outgoing IPs and SPF
 
 Mail leaves from every public IPv4 of the server, one at random per message (and over IPv6

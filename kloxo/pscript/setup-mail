@@ -72,6 +72,9 @@ pc "smtpd_tls_auth_only = yes"
 pc "smtpd_tls_mandatory_protocols = !SSLv2, !SSLv3, !TLSv1, !TLSv1.1"   # '>=TLSv1.2' needs Postfix 3.6+ (EL9 has 3.5)
 pc "smtpd_tls_protocols = !SSLv2, !SSLv3, !TLSv1, !TLSv1.1"
 pc "smtp_tls_security_level = may"
+# outgoing mail introduces itself with the server name (its reverse DNS), whatever name
+# the clients use (mail.<domain> gets the certificate of the domain, see fixmail-sni)
+pc "smtp_helo_name = \$myhostname"
 pc "smtp_tls_CAfile = ${OS_CA_BUNDLE}"
 
 pc "smtpd_helo_required = yes"
