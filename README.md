@@ -32,6 +32,7 @@ Options (passed through to `kloxo/install/setup.sh`):
 | `--install-type=slave`    | install as a slave node                                        |
 | `--yes`                   | do not ask for confirmation                                    |
 | `--no-firewall`           | do not open the ports / switch on the firewall                 |
+| `--with-postgresql`       | also install PostgreSQL (otherwise from the panel, see *Databases*) |
 
 The panel listens on `https://<server>:7777` and `http://<server>:7778`.
 
@@ -109,6 +110,7 @@ so every Kloxo driver, template and script keeps its historical paths.
 * phpMyAdmin → `/usr/local/lxlabs/kloxo/httpdocs/thirdparty/phpMyAdmin`
 * Roundcube → `/home/kloxo/httpd/webmail/roundcube`
 * SnappyMail (maintained successor of RainLoop) → `/home/kloxo/httpd/webmail/snappymail`
+* Adminer (PostgreSQL databases; only once PostgreSQL is installed) → `/usr/local/lxlabs/kloxo/httpdocs/thirdparty/adminer`
 
 Downloads are checked against the SHA-256 published by upstream; the previous copy is kept as
 `<dir>.previous`. Flags in `/usr/local/lxlabs/kloxo/etc/flag/`:
@@ -299,6 +301,30 @@ creates on it are handled locally.
   client with chosen privileges (several databases per user, several users per database);
   the database page shows who has access. phpMyAdmin opens with the user's login.
 
+### PostgreSQL
+
+PostgreSQL is not installed by default: *Databases > PostgreSQL Server* (admin) installs it
+in the background, or `--with-postgresql` at install time, or `sh /script/pgsql-setup install`.
+It sets up the server of the distribution (PostgreSQL 13 on AlmaLinux 9, 16 on 10, 18 on
+Ubuntu 26.04) listening on localhost only, passwords with scram-sha-256 (unix socket,
+127.0.0.1 and ::1; `postgres` by peer), the PHP extension `pgsql` for every PHP version and
+Adminer. The original `pg_hba.conf` is kept as `pg_hba.conf.kloxonext-orig`.
+
+Then every account has:
+
+* *PostgreSQL Databases* - users, size and buttons: Adminer (signed in as a user of the
+  database), Optimize (VACUUM ANALYZE), Reindex, Backup (.sql.gz), Add User (new or existing),
+  Permissions. A new database takes an encoding and, optionally, a new or existing user.
+* *PostgreSQL Users* - login roles with their password and connection limit, given access to
+  any database of the client.
+
+Each database is owned by a role `<database>__owner` that cannot log in. *All privileges* makes
+a user a member of it (it creates and changes tables; what it creates belongs to the database,
+so every owner can work on it). *Read / write*, *Read only* and *Custom* give the chosen
+privileges on the tables, sequences and functions of the schema `public`, also on those created
+later. Nobody else may connect to the database. The data goes with the panel's backups of the
+client (`pg_dump` custom format).
+
 ## Other panel pages
 
 * *Server > Services* – the services KloxoNext actually runs, with their real systemd state.
@@ -320,6 +346,7 @@ creates on it are handled locally.
 | 4b    | Apache/lighttpd web drivers on Ubuntu (RHEL paths)                     | done          |
 | 5     | Firewall, custom/reverse DNS zones, Cloudflare DNS, jailed shell, web terminal | done  |
 | 6     | KloxoNG upgrade (RPM), spam filter, DKIM per domain, MySQL users, cron for clients, IPv6 | done |
+| 7     | Dedicated IPs, DNSSEC, PostgreSQL                                      | done          |
 
 Not done yet: Hiawatha on Ubuntu.
 

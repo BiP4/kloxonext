@@ -3370,3 +3370,42 @@ CREATE TABLE IF NOT EXISTS "mysqlgrant" (
   "olddeleteflag" varchar(255) DEFAULT NULL,
   PRIMARY KEY ("nname")
 );
+
+-- KloxoNext - PostgreSQL databases, users and their access
+CREATE TABLE IF NOT EXISTS "pgsqldb" (
+  "nname" varchar(255) NOT NULL,
+  "parent_clname" varchar(255) DEFAULT NULL,
+  "parent_cmlist" text,
+  "dbname" varchar(255) DEFAULT NULL,
+  "encoding" varchar(255) DEFAULT NULL,
+  "syncserver" varchar(255) DEFAULT NULL,
+  "oldsyncserver" varchar(255) DEFAULT NULL,
+  "olddeleteflag" varchar(255) DEFAULT NULL,
+  PRIMARY KEY ("nname")
+);
+
+CREATE TABLE IF NOT EXISTS "pgsqluser" (
+  "nname" varchar(255) NOT NULL,
+  "parent_clname" varchar(255) DEFAULT NULL,
+  "parent_cmlist" text,
+  "username" varchar(255) DEFAULT NULL,
+  "dbpassword" varchar(255) DEFAULT NULL,
+  "connlimit" varchar(255) DEFAULT NULL,
+  "syncserver" varchar(255) DEFAULT NULL,
+  "oldsyncserver" varchar(255) DEFAULT NULL,
+  "olddeleteflag" varchar(255) DEFAULT NULL,
+  PRIMARY KEY ("nname")
+);
+
+CREATE TABLE IF NOT EXISTS "pgsqlgrant" (
+  "nname" varchar(255) NOT NULL,
+  "parent_clname" varchar(255) DEFAULT NULL,
+  "parent_cmlist" text,
+  "username" varchar(255) DEFAULT NULL,
+  "dbname" varchar(255) DEFAULT NULL,
+  "privileges" varchar(1024) DEFAULT NULL,
+  "syncserver" varchar(255) DEFAULT NULL,
+  "oldsyncserver" varchar(255) DEFAULT NULL,
+  "olddeleteflag" varchar(255) DEFAULT NULL,
+  PRIMARY KEY ("nname")
+);

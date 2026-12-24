@@ -32,6 +32,8 @@ case "${BASH_VERSION:-}" in "") exec /bin/bash "$0" "$@" ;; esac
 #   --yes                 do not ask for confirmation
 #   --migrate             existing Kloxo server (sh /script/kloxong-migrate): keep its web and
 #                         DNS drivers, move the mail drivers to Postfix + Dovecot
+#   --with-postgresql     also install PostgreSQL (otherwise: Admin > Server > PostgreSQL
+#                         Server, or 'sh /script/pgsql-setup install' later)
 #
 
 ppath="/usr/local/lxlabs/kloxo"
@@ -60,6 +62,7 @@ OPT_FIREWALL=1
 OPT_MIGRATE=""
 OPT_PHP_ADD=""
 OPT_PHP_DEFAULT=""
+OPT_PGSQL=""
 
 if [[ -f "${ppath}/etc/conf/slave-db.db" ]] ; then
 	APP_TYPE='slave'
@@ -77,6 +80,7 @@ for arg in "$@" ; do
 		--migrate)          OPT_MIGRATE=1 ;;
 		--php-add=*)        OPT_PHP_ADD="${arg#*=}" ;;
 		--php-default=*)    OPT_PHP_DEFAULT="${arg#*=}" ;;
+		--with-postgresql)  OPT_PGSQL=1 ;;
 	esac
 done
 
@@ -310,6 +314,11 @@ sh /script/setup-mail
 
 step "Install third-party applications (phpMyAdmin, Roundcube, ...)"
 sh /script/thirdparty-update --install
+
+if [[ -n "${OPT_PGSQL}" ]] ; then
+	step "Install PostgreSQL (--with-postgresql)"
+	sh /script/pgsql-setup install || echo "- PostgreSQL not installed: Admin > Server > PostgreSQL Server"
+fi
 
 if [[ -n "${OPT_FIREWALL}" ]] ; then
 	step "Open the firewall ports (web, FTP, mail, DNS, SSH, panel)"

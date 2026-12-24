@@ -1006,3 +1006,16 @@ $__information['cfdomain_updateform_service_pre'] = "<p>With Cloudflare the reco
 	"A change made in the Cloudflare dashboard is kept and shown on the DNS page. The list below is only the default for records without their own choice. " .
 	"Turning Cloudflare off puts the panel records of the zone back to <b>DNS only</b>.</p>";
 $__information['cfdomain_updateform_sync_pre'] = "<p>Set the Cloudflare nameservers below at your domain registrar. Press Update to synchronise now.</p>";
+
+// KloxoNext - PostgreSQL
+$__information['serverpgsql_updateform_setup_pre'] = "<p><b>PostgreSQL</b> is not part of the default installation. ".
+	"<b>Install</b> sets up the server of the distribution (listening on localhost only, passwords with scram-sha-256), ".
+	"the PHP extension <b>pgsql</b> for every PHP version and <b>Adminer</b> for the web administration. It runs in the background: ".
+	"reload this page after a minute. From the command line: <b>sh /script/pgsql-setup install</b>.</p>".
+	"<p>Then every account has <b>PostgreSQL Databases</b> and <b>PostgreSQL Users</b>.</p>";
+$__information['pgsqldb_addform__pre'] = "<p>A database with a user: a new one, an existing PostgreSQL User or none (add one later with <b>Add User</b>). ".
+	"<b>All privileges</b> makes the user an owner of the database (tables, schema changes); the other choices give access to the data only, ".
+	"also to the tables created later.</p>";
+$__information['pgsqldb_updateform_permissions_pre'] = "<p>The privileges of a user on this database. <b>All privileges</b>: owner (creates and changes tables); ".
+	"<b>Read / write</b> and <b>Read only</b>: the data of every table of the schema <b>public</b>, also of the tables created later by an owner.</p>";
+

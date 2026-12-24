@@ -166,20 +166,21 @@
 		window.requestAnimationFrame(function () { root.classList.remove('kn-preload'); });
 	});
 
-	/* ---- MySQL Databases: add database / Add User / Permissions forms ------ */
+	/* ---- MySQL / PostgreSQL Databases: add database / Add User / Permissions -- */
 	/* the new-user fields only for "Create a new user", the privilege boxes
-	   only for "Custom" (grouped Data / Structure), Permissions reloads with
-	   the user chosen (its privileges are shown) */
+	   only for "Custom" (in groups), Permissions reloads with the user chosen
+	   (its privileges are shown) */
 
-	(function () {
-		var sel = document.querySelector('select[name="frm_mysqldb_c_kn_dbuser"]');
-		var set = document.querySelector('select[name="frm_mysqldb_c_kn_privset"]');
-		var puser = document.querySelector('select[name="frm_mysqldb_c_kn_puser"]');
+	function knDbForm(cls, pp, groups) {
+		var pre = 'frm_' + cls + '_c_';
+		var sel = document.querySelector('select[name="' + pre + 'kn_dbuser"]');
+		var set = document.querySelector('select[name="' + pre + 'kn_privset"]');
+		var puser = document.querySelector('select[name="' + pre + 'kn_puser"]');
 
 		if (!sel && !set) { return; }
 
 		function row(name) {
-			var i = document.querySelector('[name="frm_mysqldb_c_' + name + '"], [name="frm_mysqldb_c_' + name + '_aaa_checked"]');
+			var i = document.querySelector('[name="' + pre + name + '"], [name="' + pre + name + '_aaa_checked"]');
 			return i ? i.closest('div[align="left"]') : null;
 		}
 
@@ -188,13 +189,9 @@
 			if (r) { r.style.display = on ? '' : 'none'; }
 		}
 
-		var data = ['select', 'insert', 'update', 'delete'];
-		var structure = ['create', 'drop', 'alter', 'index', 'references', 'create_temporary_tables', 'lock_tables',
-			'execute', 'create_view', 'show_view', 'create_routine', 'alter_routine', 'event', 'trigger'];
-
 		// a heading with a box that checks / clears its whole group
 		function group(title, names) {
-			var first = row('priv_' + names[0]);
+			var first = row(pp + names[0]);
 			if (!first) { return null; }
 			var h = document.createElement('div');
 			h.className = 'kn-db-privgroup';
@@ -202,7 +199,7 @@
 			h.querySelector('b').textContent = title;
 			first.parentNode.insertBefore(h, first);
 			var all = h.querySelector('input');
-			var boxes = names.map(function (n) { return document.querySelector('[name="frm_mysqldb_c_priv_' + n + '_aaa_checked"]'); }).filter(Boolean);
+			var boxes = names.map(function (n) { return document.querySelector('[name="' + pre + pp + n + '_aaa_checked"]'); }).filter(Boolean);
 			function sync() { all.checked = boxes.every(function (b) { return b.checked; }); }
 			all.addEventListener('change', function () { boxes.forEach(function (b) { b.checked = all.checked; }); });
 			boxes.forEach(function (b) { b.addEventListener('change', sync); });
@@ -210,10 +207,16 @@
 			return h;
 		}
 
-		var gData = group('Data', data), gStruct = group('Structure', structure);
+		var heads = [], privs = [];
 
-		var pw = 'frm_mysqldb_c_dbpassword';
+		groups.forEach(function (g) {
+			heads.push(group(g[0], g[1]));
+			privs = privs.concat(g[1]);
+		});
+
+		var pw = pre + 'dbpassword';
 		var need = window.global_need_list ? window.global_need_list[pw] : null;
+		var needc = window.global_need_list ? window.global_need_list.frm_confirm_password : null;
 		var match = window.global_match_list ? window.global_match_list.frm_confirm_password : null;
 
 		function update() {
@@ -230,14 +233,17 @@
 			if (window.global_need_list && need) {
 				if (isNew) { window.global_need_list[pw] = need; } else { delete window.global_need_list[pw]; }
 			}
+			if (window.global_need_list && needc) {
+				if (isNew) { window.global_need_list.frm_confirm_password = needc; } else { delete window.global_need_list.frm_confirm_password; }
+			}
 			if (window.global_match_list && match) {
 				if (isNew) { window.global_match_list.frm_confirm_password = match; } else { delete window.global_match_list.frm_confirm_password; }
 			}
 
 			var custom = set && (set.value === 'custom');
 			show('kn_privset', !none);
-			data.concat(structure).forEach(function (n) { show('priv_' + n, !none && custom); });
-			[gData, gStruct].forEach(function (g) { if (g) { g.style.display = (!none && custom) ? '' : 'none'; } });
+			privs.forEach(function (n) { show(pp + n, !none && custom); });
+			heads.forEach(function (g) { if (g) { g.style.display = (!none && custom) ? '' : 'none'; } });
 		}
 
 		if (sel) { sel.addEventListener('change', update); }
@@ -251,7 +257,18 @@
 				window.location.href = u.toString();
 			});
 		}
-	})();
+	}
+
+	knDbForm('mysqldb', 'priv_', [
+		['Data', ['select', 'insert', 'update', 'delete']],
+		['Structure', ['create', 'drop', 'alter', 'index', 'references', 'create_temporary_tables', 'lock_tables',
+			'execute', 'create_view', 'show_view', 'create_routine', 'alter_routine', 'event', 'trigger']]
+	]);
+
+	knDbForm('pgsqldb', 'pgpriv_', [
+		['Data', ['select', 'insert', 'update', 'delete', 'truncate']],
+		['Other', ['references', 'trigger', 'execute', 'temporary']]
+	]);
 
 	/* ---- success toast fades out; errors stay ----------------------------- */
 

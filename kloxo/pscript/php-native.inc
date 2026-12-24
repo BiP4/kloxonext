@@ -72,6 +72,8 @@ php_native_packages() {
 	for ext in ${PHP_DEFAULT_EXTS} ; do
 		out="${out} $(_php_pkg_for_ext "${xy}" "${ext}")"
 	done
+	# PostgreSQL installed from the panel (sh /script/pgsql-setup): every PHP gets pgsql
+	[ -f "${KLOXO_PATH:-/usr/local/lxlabs/kloxo}/etc/conf/pgsql.enabled" ] && out="${out} $(_php_pkg_for_ext "${xy}" pgsql)"
 	echo ${out}
 }
 

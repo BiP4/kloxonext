@@ -216,6 +216,7 @@ if ($login->isAdmin()) {
 	$kn_b($kn_k('dnstemplate'));
 	$kn_a("frm_action=list&frm_o_cname=dnstemplate", $kn_t("a=list&c=dnstemplate"));
 	$kn_a("frm_action=show&frm_o_o[0][class]=pserver&frm_o_o[0][nname]=localhost&frm_o_o[1][class]=dnscustom", $kn_k('dnscustom'));
+	$kn_a("frm_action=show&frm_o_o[0][class]=pserver&frm_o_o[0][nname]=localhost&frm_o_o[1][class]=serverpgsql", "PostgreSQL Server");
 	$kn_a("frm_action=show&frm_o_o[0][class]=cfaccount", "Cloudflare Account");
 
 	if ($kn_client) {
@@ -365,6 +366,12 @@ $kn_b($kn_k('ftpmaildatabase'));
 
 foreach (array('ftpuser', 'mailaccount', 'mysqldb', 'mysqluser') as $c) {
 	$kn_pair($kn_t("a=list&c={$c}"), "frm_action=list&{C}frm_o_cname={$c}");
+}
+
+// KloxoNext - PostgreSQL, once installed from Admin > Server > PostgreSQL
+if (KnPg::enabled()) {
+	$kn_pair("PostgreSQL Databases", "frm_action=list&{C}frm_o_cname=pgsqldb");
+	$kn_pair("PostgreSQL Users", "frm_action=list&{C}frm_o_cname=pgsqluser");
 }
 
 $kn_b($kn_k('filemanager'));

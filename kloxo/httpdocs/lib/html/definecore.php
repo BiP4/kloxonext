@@ -101,6 +101,13 @@ $gl_class_array["mysqluser"] = "driver/pserver/mysqluserlib.php";
 $gl_class_array["mysqlgrant"] = "driver/pserver/mysqluserlib.php";
 $gl_class_array["mysqldbaccess"] = "driver/pserver/mysqluserlib.php";
 $gl_class_array["knmysqlui"] = "driver/pserver/mysqldbuilib.php";
+// KloxoNext - PostgreSQL (installed from Admin > Server > PostgreSQL)
+$gl_class_array["pgsqldb"] = "driver/pserver/pgsqllib.php";
+$gl_class_array["pgsqluser"] = "driver/pserver/pgsqllib.php";
+$gl_class_array["pgsqlgrant"] = "driver/pserver/pgsqllib.php";
+$gl_class_array["serverpgsql"] = "driver/pserver/pgsqllib.php";
+$gl_class_array["knpg"] = "driver/pserver/pgsqlcorelib.php";
+$gl_class_array["knpgui"] = "driver/pserver/pgsqlcorelib.php";
 $gl_class_array["resourceplan"] = "lib/html/resourceplanlib.php";
 $gl_class_array["ippool"] = "lib/html/ippoollib.php";
 $gl_class_array["mssqldbuser"] = "driver/pserver/ddatabaseuserlib.php";

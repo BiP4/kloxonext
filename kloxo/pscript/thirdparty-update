@@ -15,6 +15,8 @@
 #      phpmyadmin  -> /usr/local/lxlabs/kloxo/httpdocs/thirdparty/phpMyAdmin
 #      roundcube   -> /home/kloxo/httpd/webmail/roundcube
 #      snappymail  -> /home/kloxo/httpd/webmail/snappymail  (maintained successor of RainLoop)
+#      adminer     -> /usr/local/lxlabs/kloxo/httpdocs/thirdparty/adminer  (PostgreSQL, only
+#                     when PostgreSQL was installed from the panel)
 #
 #    Every download is verified (SHA-256 published by upstream, or GitHub
 #    release digest) before it replaces the running copy; the previous copy is
@@ -26,6 +28,7 @@
 KPATH="${KLOXO_PATH}"
 WEBMAIL="/home/kloxo/httpd/webmail"
 PMA="${KPATH}/httpdocs/thirdparty/phpMyAdmin"
+ADMINER="${KPATH}/httpdocs/thirdparty/adminer"
 STATE="${KPATH}/etc/conf/thirdparty.versions"
 LOG="${KPATH}/log/thirdparty-update.log"
 
@@ -317,6 +320,62 @@ update_snappymail() {
 	log "  + SnappyMail ${latest} installed"
 }
 
+# ---------------------------------------------------------------------------
+# Adminer (PostgreSQL databases; one PHP file, GitHub release digest)
+# ---------------------------------------------------------------------------
+
+# the panel's login links (?kn=) are encrypted with a key derived from etc/conf/pma.secret
+adminer_configure() {
+	local dir="$1"
+
+	if [ ! -s "${KPATH}/etc/conf/pma.secret" ] ; then
+		openssl rand -hex 32 > "${KPATH}/etc/conf/pma.secret"
+		chmod 600 "${KPATH}/etc/conf/pma.secret"
+	fi
+
+	cp -f "${KPATH}/file/adminer/index.php" "${dir}/index.php"
+	printf "<?php\nreturn '%s';\n" "$(tr -dc '0-9a-f' < "${KPATH}/etc/conf/pma.secret" | cut -c1-64)" > "${dir}/kn-config.php"
+
+	chown -R lxlabs:lxlabs "${dir}"
+	chmod 644 "${dir}/index.php"
+	chmod 640 "${dir}/kn-config.php"
+}
+
+update_adminer() {
+	local cur info tag url sum ver dir
+
+	# only for PostgreSQL installed from the panel (sh /script/pgsql-setup)
+	[ -f "${KPATH}/etc/conf/pgsql.enabled" ] || return 0
+
+	cur="$(state_get adminer)"
+	info="$(github_latest vrana/adminer '^adminer-[0-9.]+\.php$')" || { log "- Adminer: cannot query GitHub" ; return 1 ; }
+	read -r tag url sum <<< "${info}"
+	ver="${tag#v}"
+
+	log "- Adminer: installed ${cur:-none}, latest ${ver}"
+
+	[ "${MODE}" == "check" ] && return 0
+	[ ! -d "${ADMINER}" ] && [ "${MODE}" != "install" ] && return 0
+
+	if ! newer "${ver}" "${cur}" && [ -f "${ADMINER}/adminer.php" ] ; then
+		# up to date: still refresh the KloxoNext wrapper / secret
+		adminer_configure "${ADMINER}"
+		return 0
+	fi
+
+	fetch "${url}" "${TMP}/adminer.php" || { log "  ! download failed" ; return 1 ; }
+	verify_sha256 "${TMP}/adminer.php" "${sum}" || { log "  ! checksum mismatch" ; return 1 ; }
+
+	dir="${TMP}/adminer"
+	mkdir -p "${dir}"
+	cp "${TMP}/adminer.php" "${dir}/adminer.php"
+	adminer_configure "${dir}"
+
+	swap_in "${dir}" "${ADMINER}"
+	state_set adminer "${ver}"
+	log "  + Adminer ${ver} installed"
+}
+
 notice_abandoned() {
 	local d
 	for d in rainloop afterlogic squirrelmail telaen horde t-dah ; do
@@ -335,6 +394,7 @@ log "=== thirdparty-update (${MODE}) ==="
 want phpmyadmin && update_phpmyadmin
 want roundcube && update_roundcube
 want snappymail && update_snappymail
+want adminer && update_adminer
 notice_abandoned
 
 if [ "${MODE}" != "check" ] ; then

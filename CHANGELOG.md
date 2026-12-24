@@ -2,6 +2,27 @@
 
 All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCommunity/kloxo).
 
+## 2026-12-24
+
+### PostgreSQL
+- Not part of the default installation: *Databases > PostgreSQL Server* installs it in the
+  background (`sh /script/pgsql-setup install|status|restart|remove`), or
+  `setup.sh --with-postgresql`. Packages of the distribution, localhost only, scram-sha-256
+  for every role but `postgres` (peer), PHP extension `pgsql` for every installed PHP (and the
+  PHP versions installed later), Adminer.
+- *PostgreSQL Databases* and *PostgreSQL Users* for every account, like the MySQL pages:
+  databases with an encoding, users (password, connection limit), a user on several databases
+  and several users on a database, privilege sets (all / read-write / read only / custom) per
+  database, Optimize (VACUUM ANALYZE), Reindex, Backup download, Adminer with single sign-on.
+- A database belongs to a NOLOGIN role `<db>__owner`; users with all privileges work as it,
+  the others get their privileges on the existing and on the future objects (default
+  privileges); `CONNECT` only for the users of the database.
+- Passwords reach PostgreSQL as SCRAM-SHA-256 verifiers; the SQL is run as `postgres` through
+  the standard input of psql.
+- Included in the panel's client backups (`pg_dump -Fc`, restored as the owner role).
+- The MySQL / PostgreSQL add forms no longer ask for the password confirmation with an
+  existing user.
+
 ## 2026-12-11
 
 ### DNSSEC for domains and reverse zones

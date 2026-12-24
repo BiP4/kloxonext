@@ -45,3 +45,21 @@ function kn_pma_sso_url($dbadminUrl, $user, $pass)
 
 	return "{$base}?kn={$token}";
 }
+
+/** KloxoNext - Adminer login link for a PostgreSQL user (see file/adminer/index.php). */
+function kn_adminer_sso_url($user, $pass, $db = '')
+{
+	$base = '/thirdparty/adminer/';
+	$s = trim((string)@file_get_contents('/usr/local/lxlabs/kloxo/etc/conf/pma.secret'));
+
+	if (!preg_match('/^[0-9a-f]{64}$/', $s) || !function_exists('sodium_crypto_secretbox') || ((string)$user === '')) {
+		return $base . '?pgsql=localhost' . (((string)$user !== '') ? '&username=' . rawurlencode((string)$user) : '');
+	}
+
+	$key = hash_hmac('sha256', 'kloxonext-adminer-signon', hex2bin($s), true);
+	$nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+	$data = json_encode(array('u' => (string)$user, 'p' => (string)$pass, 'd' => (string)$db, 'e' => time() + KN_PMA_SSO_TTL));
+	$box = sodium_crypto_secretbox($data, $nonce, $key);
+
+	return $base . '?kn=' . rtrim(strtr(base64_encode($nonce . $box), '+/', '-_'), '=');
+}

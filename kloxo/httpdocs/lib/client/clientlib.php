@@ -6,6 +6,9 @@ class Client extends ClientBase
 	static $__desc_mysqldb_l = array("qdB", "", "");
 	// KloxoNext - MySQL users apart from the databases (driver/pserver/mysqluserlib.php)
 	static $__desc_mysqluser_l = array("db", "", "");
+	// KloxoNext - PostgreSQL databases and users (driver/pserver/pgsqllib.php)
+	static $__desc_pgsqldb_l = array("db", "", "");
+	static $__desc_pgsqluser_l = array("db", "", "");
 	static $__desc_domain_l = array("RqdtB", "", "");
 	static $__desc_domaina_l = array("", "", "");
 	static $__desc_maindomain_l = array("", "", "");
@@ -576,6 +579,13 @@ class Client extends ClientBase
 			$this->getListActions($alist, 'mysqldb');
 			$alist[] = "a=list&c=mysqluser";
 			$this->getMysqlDbAdmin($alist);
+
+			// KloxoNext - PostgreSQL, once installed from Admin > Server > PostgreSQL
+			if (KnPg::enabled()) {
+				$alist[] = "a=list&c=pgsqldb";
+				$alist[] = "a=list&c=pgsqluser";
+			}
+
 			$alist[] = "a=show&l[class]=ffile&l[nname]=/";
 			$alist['__v_dialog_defd'] = "a=updateform&sa=default_domain";
 
