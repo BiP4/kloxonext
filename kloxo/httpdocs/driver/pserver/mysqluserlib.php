@@ -254,6 +254,10 @@ class Mysqlgrant extends Lxdb
 		'REFERENCES', 'CREATE TEMPORARY TABLES', 'LOCK TABLES', 'EXECUTE', 'CREATE VIEW', 'SHOW VIEW',
 		'CREATE ROUTINE', 'ALTER ROUTINE', 'EVENT', 'TRIGGER');
 
+	// the databases a grant may name (Pgsqlgrant: pgsqldb)
+	static $knDbClass = 'mysqldb';
+	static $knThrowPrefix = 'mysql';
+
 	function inheritSynserverFromParent()
 	{
 		return true;
@@ -273,7 +277,7 @@ class Mysqlgrant extends Lxdb
 
 	static function knRows($where)
 	{
-		$sq = new Sqlite(null, 'mysqlgrant');
+		$sq = new Sqlite(null, static::$__table);
 
 		return (array)$sq->getRowsWhere($where);
 	}
@@ -304,18 +308,19 @@ class Mysqlgrant extends Lxdb
 				continue;
 			}
 
-			if (!in_array($p, self::$privlist, true)) {
-				throw new lxException($login->getThrow("mysql_invalid_privilege"), '', $p);
+			if (!in_array($p, static::$privlist, true)) {
+				throw new lxException($login->getThrow(static::$knThrowPrefix . "_invalid_privilege"), '', $p);
 			}
 
 			$out[$p] = $p;
 		}
 
 		if (!$out) {
-			throw new lxException($login->getThrow("mysql_invalid_privilege"), '', "choose at least one privilege");
+			throw new lxException($login->getThrow(static::$knThrowPrefix . "_invalid_privilege"), '', "choose at least one privilege");
 		}
 
-		return isset($out['ALL']) ? 'ALL' : implode(',', array_values($out));
+		// in the order of the list
+		return isset($out['ALL']) ? 'ALL' : implode(',', array_values(array_intersect(static::$privlist, $out)));
 	}
 
 	/** databases of the client of $user that can be given to it */
@@ -324,7 +329,7 @@ class Mysqlgrant extends Lxdb
 		$client = $user->getParentO();
 		$list = array();
 
-		foreach ((array)$client->getList('mysqldb') as $d) {
+		foreach ((array)$client->getList(static::$knDbClass) as $d) {
 			$list[] = $d->dbname;
 		}
 
@@ -340,16 +345,16 @@ class Mysqlgrant extends Lxdb
 		$db = trim((string)$param['dbname']);
 
 		// only a database of the same client
-		if (!in_array($db, self::knDatabases($parent), true)) {
+		if (!in_array($db, static::knDatabases($parent), true)) {
 			throw new lxException($login->getThrow("mysql_invalid_database"), '', $db);
 		}
 
-		$param['privileges'] = self::knPrivileges($param['privileges']);
+		$param['privileges'] = static::knPrivileges($param['privileges']);
 		$param['username'] = $parent->nname;
 		$param['dbname'] = $db;
 		$param['nname'] = "{$parent->nname}___{$db}";
 
-		if (exists_in_db(null, 'mysqlgrant', $param['nname'])) {
+		if (exists_in_db(null, static::$__table, $param['nname'])) {
 			throw new lxException($login->getThrow("mysql_access_exists"), '', $db);
 		}
 
@@ -358,7 +363,7 @@ class Mysqlgrant extends Lxdb
 
 	static function AddListForm($parent, $class)
 	{
-		return self::addform($parent, $class);
+		return static::addform($parent, $class);
 	}
 
 	static function addform($parent, $class, $typetd = null)
@@ -367,19 +372,23 @@ class Mysqlgrant extends Lxdb
 
 		$given = array();
 
-		foreach (self::knRows("username = '" . kn_sql_escape($parent->nname) . "'") as $r) {
+		foreach (static::knRows("username = '" . kn_sql_escape($parent->nname) . "'") as $r) {
 			$given[] = $r['dbname'];
 		}
 
-		$dbs = array_values(array_diff(self::knDatabases($parent), $given));
-
-		if (!$dbs) {
-			throw new lxException($login->getThrow("mysql_no_database_left"), '', $parent->nname);
-		}
+		$dbs = array_values(array_diff(static::knDatabases($parent), $given));
 
 		$vlist['username'] = array('M', $parent->nname);
+
+		// the list page shows this form too: a note, not an error, when nothing is left
+		if (!$dbs) {
+			$vlist['dbname'] = array('M', $login->getThrow("mysql_no_database_left"));
+
+			return array('variable' => $vlist, 'action' => 'add');
+		}
+
 		$vlist['dbname'] = array('s', $dbs);
-		$vlist['privileges'] = array('U', self::$privlist);
+		$vlist['privileges'] = array('U', static::$privlist);
 
 		$ret['variable'] = $vlist;
 		$ret['action'] = 'add';
@@ -394,14 +403,14 @@ class Mysqlgrant extends Lxdb
 
 		$vlist['username'] = array('M', $this->username);
 		$vlist['dbname'] = array('M', $this->dbname);
-		$vlist['privileges'] = array('U', self::$privlist);
+		$vlist['privileges'] = array('U', static::$privlist);
 
 		return $vlist;
 	}
 
 	function update($subaction, $param)
 	{
-		$param['privileges'] = self::knPrivileges($param['privileges']);
+		$param['privileges'] = static::knPrivileges($param['privileges']);
 
 		return $param;
 	}
@@ -504,28 +513,12 @@ class Mysqldbaccess extends Lxclass
 	// the user's page, under the same client as this page
 	function getStubUrl($var)
 	{
-		global $ghtml;
-
 		if (strpos((string)$this->nname, 'own_') === 0) {
 			return null;
 		}
 
-		$q = array('frm_action' => 'show');
-		$i = 0;
-
-		foreach ((array)$ghtml->frm_o_o as $o) {
-			if (!isset($o['class']) || ($o['class'] === 'mysqldb')) {
-				break;
-			}
-
-			$q["frm_o_o[{$i}][class]"] = $o['class'];
-
-			if (isset($o['nname'])) {
-				$q["frm_o_o[{$i}][nname]"] = $o['nname'];
-			}
-
-			$i++;
-		}
+		list($q, $i) = KnDbUi::context('mysqldb');
+		$q = array('frm_action' => 'show') + $q;
 
 		$q["frm_o_o[{$i}][class]"] = 'mysqluser';
 		$q["frm_o_o[{$i}][nname]"] = $this->username;

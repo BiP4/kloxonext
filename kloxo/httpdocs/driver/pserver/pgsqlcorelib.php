@@ -19,6 +19,9 @@
 // The panel runs the SQL as the 'postgres' system user (peer authentication), the
 // statements on the standard input of psql (no password on a command line).
 
+include_once __DIR__ . '/dbuicommonlib.php';
+include_once __DIR__ . '/mysqluserlib.php';
+
 class KnPg
 {
 	const MAXDB = 55;    // 63 (NAMEDATALEN - 1) less '__owner'
@@ -335,10 +338,6 @@ class KnPgUi
 
 	static $data = array('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'EXECUTE', 'TEMPORARY');
 
-	// what can be given on one database (ALL = owner)
-	static $privlist = array('ALL', 'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER',
-		'EXECUTE', 'TEMPORARY');
-
 	// databases being added in this request: the user part, done once they exist
 	static $pending = array();
 
@@ -349,40 +348,13 @@ class KnPgUi
 
 	static function privList()
 	{
-		return array_values(array_diff(self::$privlist, array('ALL')));
+		return array_values(array_diff(Pgsqlgrant::$privlist, array('ALL')));
 	}
 
 	/** the privileges asked for, checked against the list: 'SELECT,INSERT' (ALL alone) */
 	static function privileges($v)
 	{
-		global $login;
-
-		$out = array();
-
-		foreach ((is_array($v) ? $v : explode(',', (string)$v)) as $p) {
-			$p = strtoupper(trim((string)$p));
-
-			if ($p === '') {
-				continue;
-			}
-
-			if (!in_array($p, self::$privlist, true)) {
-				throw new lxException($login->getThrow("pgsql_invalid_privilege"), '', $p);
-			}
-
-			$out[$p] = $p;
-		}
-
-		if (!$out) {
-			throw new lxException($login->getThrow("pgsql_invalid_privilege"), '', "choose at least one privilege");
-		}
-
-		if (isset($out['ALL'])) {
-			return 'ALL';
-		}
-
-		// the order of the list
-		return implode(',', array_values(array_intersect(self::$privlist, $out)));
+		return Pgsqlgrant::knPrivileges($v);
 	}
 
 	static function privilegesFrom($param)
@@ -429,20 +401,12 @@ class KnPgUi
 
 	static function short($privs)
 	{
-		$p = array_filter(explode(',', (string)$privs));
-
-		if (in_array('ALL', $p, true)) {
-			return 'ALL';
-		}
-
-		return (count($p) > 4) ? implode(', ', array_slice($p, 0, 4)) . ', +' . (count($p) - 4) : implode(', ', $p);
+		return Pgsqlgrant::knShort($privs);
 	}
 
 	static function grantRows($where)
 	{
-		$sq = new Sqlite(null, 'pgsqlgrant');
-
-		return (array)$sq->getRowsWhere($where);
+		return Pgsqlgrant::knRows($where);
 	}
 
 	/** vlist entries of the user part of a form */
@@ -523,20 +487,7 @@ class KnPgUi
 
 	static function applyPlan($client, $plan, $dbname)
 	{
-		if (!$plan) {
-			return;
-		}
-
-		$name = $plan['user'];
-
-		if ($plan['new']) {
-			do_desc_add($client, 'pgsqluser', $plan['new']);
-			$name = $plan['new']['nname'];
-		}
-
-		$users = (array)$client->getList('pgsqluser');
-
-		do_desc_add($users[$name], 'pgsqlgrant', array('dbname' => $dbname, 'privileges' => $plan['privileges']));
+		KnDbUi::applyPlan($client, $plan, $dbname, 'pgsqluser', 'pgsqlgrant');
 	}
 
 	/** the users that may use $db: [name => privileges] */
@@ -556,66 +507,12 @@ class KnPgUi
 	/** the page of $db in the context of the current page (client / admin) */
 	static function url($db, $action, $sub = null, $extra = array())
 	{
-		global $ghtml;
-
-		$q = array('frm_action' => $action);
-
-		if ($sub !== null) {
-			$q['frm_subaction'] = $sub;
-		}
-
-		$i = 0;
-
-		foreach ((array)$ghtml->frm_o_o as $o) {
-			if (!isset($o['class']) || ($o['class'] === 'pgsqldb')) {
-				break;
-			}
-
-			$q["frm_o_o[{$i}][class]"] = $o['class'];
-
-			if (isset($o['nname'])) {
-				$q["frm_o_o[{$i}][nname]"] = $o['nname'];
-			}
-
-			$i++;
-		}
-
-		$q["frm_o_o[{$i}][class]"] = 'pgsqldb';
-		$q["frm_o_o[{$i}][nname]"] = $db->nname;
-
-		if ($action === 'update') {
-			$q['kn_t'] = self::token($sub . '|' . $db->nname);
-		}
-
-		return '/display.php?' . http_build_query(array_merge($q, $extra));
-	}
-
-	/** token of a button (session bound): GET updates are not checked by the panel */
-	static function token($what)
-	{
-		global $gbl, $sgbl;
-
-		$f = "{$sgbl->__path_program_root}/etc/conf/mysqlui-form.key";
-
-		if (!is_file($f)) {
-			@file_put_contents($f, bin2hex(random_bytes(32)));
-			@chmod($f, 0600);
-		}
-
-		$sid = isset($gbl->c_session->nname) ? $gbl->c_session->nname : '';
-
-		return hash_hmac('sha256', "pgsqlui|{$sid}|{$what}", (string)@file_get_contents($f));
+		return KnDbUi::url('pgsqlui', 'pgsqldb', $db->nname, $action, $sub, $extra);
 	}
 
 	static function checkToken($sub, $db)
 	{
-		global $ghtml, $login;
-
-		$t = isset($ghtml->__http_vars['kn_t']) ? (string)$ghtml->__http_vars['kn_t'] : (isset($_GET['kn_t']) ? (string)$_GET['kn_t'] : '');
-
-		if (!hash_equals(self::token($sub . '|' . $db->nname), $t)) {
-			throw new lxException($login->getThrow("mysql_link_expired"), '', $db->nname);
-		}
+		KnDbUi::checkToken('pgsqlui', $sub, $db->nname);
 	}
 
 	static function cellUsers($db)

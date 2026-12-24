@@ -707,34 +707,7 @@ class mysqldb extends databasecore
 
 	function updatePermissions($param)
 	{
-		global $login;
-
-		$u = isset($param['kn_puser']) ? (string)$param['kn_puser'] : '';
-		$users = (array)$this->getParentO()->getList('mysqluser');
-
-		if (!isset($users[$u])) {
-			throw new lxException($login->getThrow("mysql_invalid_user_name"), '', $u);
-		}
-
-		$grants = (array)$users[$u]->getList('mysqlgrant');
-		$key = "{$u}___{$this->dbname}";
-
-		if (!isset($grants[$key])) {
-			throw new lxException($login->getThrow("mysql_invalid_database"), '', $this->dbname);
-		}
-
-		if (isset($param['kn_privset']) && ($param['kn_privset'] === 'none')) {
-			do_desc_delete_single($grants[$key]);
-			$grants[$key]->was();
-			$this->knDone("{$u} removed from {$this->dbname}");
-
-			return array();
-		}
-
-		$privs = KnMysqlUi::privilegesFrom($param);
-		do_desc_update($grants[$key], 'update', array('privileges' => $privs));
-		$grants[$key]->was();
-		$this->knDone("Privileges of {$u} on {$this->dbname}: " . str_replace(',', ', ', $privs));
+		$this->knDone(KnDbUi::savePermissions($this, $param, 'mysqluser', 'mysqlgrant', array('KnMysqlUi', 'privilegesFrom')));
 
 		return array();
 	}

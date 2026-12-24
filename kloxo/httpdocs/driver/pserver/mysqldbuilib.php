@@ -15,6 +15,7 @@
 
 include_once __DIR__ . '/mysqluserlib.php';
 include_once __DIR__ . '/mysqluser__mysqllib.php';
+include_once __DIR__ . '/dbuicommonlib.php';
 
 class KnMysqlUi
 {
@@ -231,21 +232,7 @@ class KnMysqlUi
 	/** carries out a user plan on a database of $client (nothing written: the caller saves) */
 	static function applyPlan($client, $plan, $dbname)
 	{
-		if (!$plan) {
-			return;
-		}
-
-		$name = $plan['user'];
-
-		if ($plan['new']) {
-			do_desc_add($client, 'mysqluser', $plan['new']);
-			$name = $plan['new']['nname'];
-		}
-
-		$users = (array)$client->getList('mysqluser');
-		$u = $users[$name];
-
-		do_desc_add($u, 'mysqlgrant', array('dbname' => $dbname, 'privileges' => $plan['privileges']));
+		KnDbUi::applyPlan($client, $plan, $dbname, 'mysqluser', 'mysqlgrant');
 	}
 
 	// ------------------------------------------------------------ list
@@ -317,66 +304,12 @@ class KnMysqlUi
 	/** the page of $db in the context of the current page (client / admin) */
 	static function url($db, $action, $sub = null, $extra = array())
 	{
-		global $ghtml;
-
-		$q = array('frm_action' => $action);
-
-		if ($sub !== null) {
-			$q['frm_subaction'] = $sub;
-		}
-
-		$i = 0;
-
-		foreach ((array)$ghtml->frm_o_o as $o) {
-			if (!isset($o['class']) || ($o['class'] === 'mysqldb')) {
-				break;
-			}
-
-			$q["frm_o_o[{$i}][class]"] = $o['class'];
-
-			if (isset($o['nname'])) {
-				$q["frm_o_o[{$i}][nname]"] = $o['nname'];
-			}
-
-			$i++;
-		}
-
-		$q["frm_o_o[{$i}][class]"] = 'mysqldb';
-		$q["frm_o_o[{$i}][nname]"] = $db->nname;
-
-		if ($action === 'update') {
-			$q['kn_t'] = self::token($sub . '|' . $db->nname);
-		}
-
-		return '/display.php?' . http_build_query(array_merge($q, $extra));
-	}
-
-	/** token of a button (session bound): GET updates are not checked by the panel */
-	static function token($what)
-	{
-		global $gbl, $sgbl;
-
-		$f = "{$sgbl->__path_program_root}/etc/conf/mysqlui-form.key";
-
-		if (!is_file($f)) {
-			@file_put_contents($f, bin2hex(random_bytes(32)));
-			@chmod($f, 0600);
-		}
-
-		$sid = isset($gbl->c_session->nname) ? $gbl->c_session->nname : '';
-
-		return hash_hmac('sha256', "mysqlui|{$sid}|{$what}", (string)@file_get_contents($f));
+		return KnDbUi::url('mysqlui', 'mysqldb', $db->nname, $action, $sub, $extra);
 	}
 
 	static function checkToken($sub, $db)
 	{
-		global $ghtml, $login;
-
-		$t = isset($ghtml->__http_vars['kn_t']) ? (string)$ghtml->__http_vars['kn_t'] : (isset($_GET['kn_t']) ? (string)$_GET['kn_t'] : '');
-
-		if (!hash_equals(self::token($sub . '|' . $db->nname), $t)) {
-			throw new lxException($login->getThrow("mysql_link_expired"), '', $db->nname);
-		}
+		KnDbUi::checkToken('mysqlui', $sub, $db->nname);
 	}
 
 	static function cellUsers($db)

@@ -267,36 +267,8 @@ class Pgsqldb extends Lxdb
 
 	function updatePermissions($param)
 	{
-		global $login;
-
 		KnPg::requireEnabled();
-
-		$u = isset($param['kn_puser']) ? (string)$param['kn_puser'] : '';
-		$users = (array)$this->getParentO()->getList('pgsqluser');
-
-		if (!isset($users[$u])) {
-			throw new lxException($login->getThrow("pgsql_invalid_user_name"), '', $u);
-		}
-
-		$grants = (array)$users[$u]->getList('pgsqlgrant');
-		$key = "{$u}___{$this->dbname}";
-
-		if (!isset($grants[$key])) {
-			throw new lxException($login->getThrow("mysql_invalid_database"), '', $this->dbname);
-		}
-
-		if (isset($param['kn_privset']) && ($param['kn_privset'] === 'none')) {
-			do_desc_delete_single($grants[$key]);
-			$grants[$key]->was();
-			$this->knDone("{$u} removed from {$this->dbname}");
-
-			return array();
-		}
-
-		$privs = KnPgUi::privilegesFrom($param);
-		do_desc_update($grants[$key], 'update', array('privileges' => $privs));
-		$grants[$key]->was();
-		$this->knDone("Privileges of {$u} on {$this->dbname}: " . str_replace(',', ', ', $privs));
+		$this->knDone(KnDbUi::savePermissions($this, $param, 'pgsqluser', 'pgsqlgrant', array('KnPgUi', 'privilegesFrom')));
 
 		return array();
 	}
@@ -540,145 +512,31 @@ class Pgsqluser extends Lxdb
 	}
 }
 
-class Pgsqlgrant extends Lxdb
+// the same as a MySQL grant (mysqluserlib.php), on the PostgreSQL databases of the client
+class Pgsqlgrant extends Mysqlgrant
 {
 	static $__table = 'pgsqlgrant';
 
-	static $__desc = array("", "", "mysql_database_access");
-	static $__desc_nname = array("", "", "mysql_database_access");
 	static $__desc_username = array("n", "", "pgsql_user_name");
 	static $__desc_dbname = array("n", "", "pgsql_database_name");
-	static $__desc_privileges = array("", "", "mysql_privileges");
-	static $__desc_syncserver = array("", "", "database_server");
 
-	static $__acdesc_update_update = array("", "", "mysql_privileges");
+	// what can be given on one database (ALL = owner, see pgsqlcorelib.php)
+	static $privlist = array('ALL', 'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER',
+		'EXECUTE', 'TEMPORARY');
 
-	function inheritSynserverFromParent()
+	static $knDbClass = 'pgsqldb';
+	static $knThrowPrefix = 'pgsql';
+
+	// no MySQL administrator: the driver works as postgres
+	function createExtraVariables()
 	{
-		return true;
-	}
-
-	function isCoreBackup()
-	{
-		return true;
-	}
-
-	/** databases of the client of $user */
-	static function databases($user)
-	{
-		$list = array();
-
-		foreach ((array)$user->getParentO()->getList('pgsqldb') as $d) {
-			$list[] = $d->dbname;
-		}
-
-		sort($list);
-
-		return $list;
 	}
 
 	static function add($parent, $class, $param)
 	{
-		global $login;
-
 		KnPg::requireEnabled();
 
-		$db = trim((string)$param['dbname']);
-
-		// only a database of the same client
-		if (!in_array($db, self::databases($parent), true)) {
-			throw new lxException($login->getThrow("mysql_invalid_database"), '', $db);
-		}
-
-		$param['privileges'] = KnPgUi::privileges($param['privileges']);
-		$param['username'] = $parent->nname;
-		$param['dbname'] = $db;
-		$param['nname'] = "{$parent->nname}___{$db}";
-
-		if (exists_in_db(null, 'pgsqlgrant', $param['nname'])) {
-			throw new lxException($login->getThrow("mysql_access_exists"), '', $db);
-		}
-
-		return $param;
-	}
-
-	static function AddListForm($parent, $class)
-	{
-		return self::addform($parent, $class);
-	}
-
-	static function addform($parent, $class, $typetd = null)
-	{
-		global $login;
-
-		$given = array();
-
-		foreach (KnPgUi::grantRows("username = '" . kn_sql_escape($parent->nname) . "'") as $r) {
-			$given[] = $r['dbname'];
-		}
-
-		$dbs = array_values(array_diff(self::databases($parent), $given));
-
-		if (!$dbs) {
-			throw new lxException($login->getThrow("mysql_no_database_left"), '', $parent->nname);
-		}
-
-		$vlist['username'] = array('M', $parent->nname);
-		$vlist['dbname'] = array('s', $dbs);
-		$vlist['privileges'] = array('U', KnPgUi::$privlist);
-
-		return array('variable' => $vlist, 'action' => 'add');
-	}
-
-	function updateform($subaction, $param)
-	{
-		// the multiple select shows the privileges given
-		$this->privileges = array_values(array_filter(explode(',', (string)$this->privileges)));
-
-		$vlist['username'] = array('M', $this->username);
-		$vlist['dbname'] = array('M', $this->dbname);
-		$vlist['privileges'] = array('U', KnPgUi::$privlist);
-
-		return $vlist;
-	}
-
-	function update($subaction, $param)
-	{
-		$param['privileges'] = KnPgUi::privileges($param['privileges']);
-
-		return $param;
-	}
-
-	function createShowUpdateform()
-	{
-		$uflist['update'] = null;
-
-		return $uflist;
-	}
-
-	function display($var)
-	{
-		if ($var === 'privileges') {
-			return str_replace(',', ', ', (string)$this->privileges);
-		}
-
-		return parent::display($var);
-	}
-
-	static function createListNlist($parent, $view)
-	{
-		$nlist['dbname'] = '30%';
-		$nlist['privileges'] = '70%';
-
-		return $nlist;
-	}
-
-	static function createListAlist($parent, $class)
-	{
-		$alist[] = "a=list&c=$class";
-		$alist[] = "a=addform&c=$class";
-
-		return $alist;
+		return parent::add($parent, $class, $param);
 	}
 }
 

@@ -39,23 +39,15 @@ if (isset($_GET['pgsql']) && !in_array((string)$_GET['pgsql'], KN_ADMINER_HOSTS,
 function kn_adminer_token(string $token): ?array
 {
     $secret = @include __DIR__ . '/kn-config.php';
+    $n = SODIUM_CRYPTO_SECRETBOX_NONCEBYTES;
+    $raw = (string)base64_decode(strtr($token, '-_', '+/'), true);
 
-    if (!is_string($secret) || !preg_match('/^[0-9a-f]{64}$/', $secret) || !function_exists('sodium_crypto_secretbox_open')) {
-        return null;
-    }
+    $ok = is_string($secret) && preg_match('/^[0-9a-f]{64}$/', $secret) && (strlen($raw) > $n);
+    $plain = $ok ? sodium_crypto_secretbox_open(substr($raw, $n), substr($raw, 0, $n),
+        hash_hmac('sha256', 'kloxonext-adminer-signon', hex2bin($secret), true)) : false;
+    $d = is_string($plain) ? json_decode($plain, true) : null;
 
-    $key = hash_hmac('sha256', 'kloxonext-adminer-signon', hex2bin($secret), true);
-    $raw = base64_decode(strtr($token, '-_', '+/'), true);
-
-    if ($raw === false || strlen($raw) <= SODIUM_CRYPTO_SECRETBOX_NONCEBYTES) {
-        return null;
-    }
-
-    $data = sodium_crypto_secretbox_open(
-        substr($raw, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), substr($raw, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), $key);
-
-    $d = ($data === false) ? null : json_decode($data, true);
-
+    // user, password, expiry; the database is optional
     if (!is_array($d) || !isset($d['u'], $d['p'], $d['e']) || ((int)$d['e'] < time())) {
         return null;
     }
@@ -80,8 +72,8 @@ if ($kn !== null) {
 
     session_cache_limiter('');
     session_name('adminer_sid');
-    session_set_cookie_params(['lifetime' => 0, 'path' => preg_replace('~\?.*~', '', (string)$_SERVER['REQUEST_URI']),
-        'secure' => $https, 'httponly' => true, 'samesite' => 'Lax']); // NOSONAR - secure whenever the page is https
+    $cookie = ['lifetime' => 0, 'path' => preg_replace('~\?.*~', '', (string)$_SERVER['REQUEST_URI']), 'httponly' => true, 'samesite' => 'Lax'];
+    session_set_cookie_params($cookie + ['secure' => $https]); // NOSONAR - secure whenever the page is https (the panel also answers on http)
     session_start();
 
     if (!isset($_SESSION['token']) || !is_string($_SESSION['token']) || ($_SESSION['token'] === '')) {

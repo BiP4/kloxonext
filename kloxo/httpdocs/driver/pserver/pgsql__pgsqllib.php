@@ -2,7 +2,7 @@
 
 // KloxoNext - PostgreSQL drivers: what the panel's objects do on the server (pgsqlcorelib.php).
 
-include_once __DIR__ . '/pgsqlcorelib.php';
+include_once __DIR__ . '/pgsqllib.php';
 
 class Pgsqldb__pgsql extends lxDriverClass
 {
@@ -100,11 +100,10 @@ class Pgsqldb__pgsql extends lxDriverClass
 		}
 
 		$this->createDatabase();
-		chmod($vd, 0755);
-		chmod($f, 0644);
 
+		// the archive on the standard input: postgres needs no access to the root-owned file
 		exec("cd / && runuser -u postgres -- pg_restore --clean --if-exists --no-owner --no-privileges --role="
-			. escapeshellarg(KnPg::owner($db)) . " -d " . escapeshellarg($db) . " " . escapeshellarg($f) . " 2>&1", $out, $rc);
+			. escapeshellarg(KnPg::owner($db)) . " -d " . escapeshellarg($db) . " < " . escapeshellarg($f) . " 2>&1", $out, $rc);
 
 		if ($rc !== 0) {
 			log_log("restore", "- pg_restore '{$db}': " . implode(' ', array_slice($out, 0, 5)));
