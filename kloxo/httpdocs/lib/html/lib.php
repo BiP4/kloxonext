@@ -6877,7 +6877,8 @@ function installChooser($nolog = null)
 
 	foreach ($dirs as $dir) {
 		$name = str_replace("{$path}/", "", $dir);
-		if ($name != "img" && $name != "images" && $name != "disabled" && is_dir($dir)) {
+		// <app>.previous: a copy kept by thirdparty-update, not an application
+		if ($name != "img" && $name != "images" && $name != "disabled" && is_dir($dir) && (substr($name, -9) !== '.previous')) {
 			lfile_put_contents("{$path}/redirect-to-{$name}.php", "<?php\nheader(\"Location: /{$name}\");\n");
 
 		}

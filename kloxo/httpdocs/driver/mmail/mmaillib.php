@@ -569,6 +569,12 @@ class Mmail extends Lxdb
 				unset($plist[$k]);
 			}
 
+			// <app>.previous: a copy kept by thirdparty-update; .roundcube: the application
+			// behind the roundcube link (hidden on purpose)
+			if ((substr($v, -9) === '.previous') || ($v[0] === '.')) {
+				unset($plist[$k]);
+			}
+
 			if (!lis_dir("__path_kloxo_httpd_root/webmail/$v")) {
 				unset($plist[$k]);
 			}

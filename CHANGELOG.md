@@ -2,6 +2,21 @@
 
 All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCommunity/kloxo).
 
+## 2026-12-24 (after 9.1.0)
+
+### Webmail
+- SnappyMail: *Can't connect to host "ssl://127.0.0.1:993"* fixed. The domain settings were
+  written as RainLoop `.ini` files; SnappyMail imported them with its global
+  `verify_certificate = On`, and the certificate of the server is never valid for 127.0.0.1.
+  KloxoNext now writes `<domain>.json` (IMAP 993 SSL, SMTP 587 STARTTLS, Sieve 4190 STARTTLS
+  on 127.0.0.1, no certificate check on loopback) and applies it again after every SnappyMail
+  install / update (daily timer): broken settings are repaired. A domain moved to another
+  host in the SnappyMail admin is left alone.
+- The copy kept by the updater is hidden (`webmail/.snappymail.previous`): `snappymail.previous`
+  was offered as a webmail application. Existing copies are moved on the next run; the
+  webmail chooser, its redirects and the panel's webmail list skip `*.previous` (and the
+  internal `.roundcube` folder, listed by the panel until now).
+
 ## 2026-12-24 - version 9.1.0
 
 ### Mail: mail.<domain> over SSL/TLS

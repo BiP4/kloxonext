@@ -1,12 +1,22 @@
 #!/bin/bash
 [ -z "$BASH_VERSION" ] && exec /bin/bash "$0" "$@"
 
-#    KloxoNext - write the per-domain IMAP/SMTP settings used by RainLoop and
-#    SnappyMail (SnappyMail imports RainLoop '.ini' domain files).
+#    KloxoNext - write the per-domain IMAP/SMTP/Sieve settings of the webmail clients:
+#      SnappyMail  data/_data_/_default_/domains/<domain>.json
+#      RainLoop    data/_data_*/_default_/domains/<domain>.ini (abandoned upstream)
+#
+#    The connections go to this server (127.0.0.1): IMAP 993 (SSL), SMTP 587 (STARTTLS),
+#    Sieve 4190 (STARTTLS). The certificate is not verified on this loopback connection:
+#    it is issued for the server name, never for 127.0.0.1 (an imported .ini took
+#    'verify_certificate = On' from SnappyMail and failed: Can't connect to host
+#    "ssl://127.0.0.1:993"). A SnappyMail domain the administrator moved to another host
+#    is left alone.
 #
 #      sh /script/add-rainloop-domains [--domain=example.com]
 
-echo "*** Add domain ini for RainLoop/SnappyMail webmail ***"
+echo "*** Add domain settings for SnappyMail / RainLoop webmail ***"
+
+WEBMAIL="/home/kloxo/httpd/webmail"
 
 domain=""
 for a in "$@" ; do
@@ -32,6 +42,53 @@ smtp_short_login = Off
 smtp_auth = On
 smtp_php_mail = Off'
 
+# SnappyMail connection: <port> <type 0 none / 1 SSL / 2 STARTTLS> <timeout> <extra json>
+sm_conn() {
+	cat <<-EOF
+	{
+	        "host": "127.0.0.1",
+	        "port": $1,
+	        "type": $2,
+	        "timeout": $3,
+	        "shortLogin": false,
+	        "lowerLogin": true,
+	        "sasl": ["SCRAM-SHA-256", "SCRAM-SHA-1", "PLAIN", "LOGIN"],
+	        "ssl": {
+	            "verify_peer": false,
+	            "verify_peer_name": false,
+	            "allow_self_signed": true,
+	            "SNI_enabled": true,
+	            "disable_compression": true,
+	            "security_level": 1
+	        }$4
+	    }
+	EOF
+}
+
+sm_json() {
+	cat <<-EOF
+	{
+	    "IMAP": $(sm_conn 993 1 300 ',
+	        "disabled_capabilities": ["METADATA", "OBJECTID", "PREVIEW", "STATUS=SIZE"]'),
+	    "SMTP": $(sm_conn 587 2 60 ',
+	        "useAuth": true,
+	        "setSender": false,
+	        "usePhpMail": false'),
+	    "Sieve": $(sm_conn 4190 2 10 ',
+	        "enabled": true'),
+	    "whiteList": ""
+	}
+	EOF
+}
+
+# ours (or none yet): IMAP on this server
+sm_ours() {
+	[ -f "$1" ] || return 0
+	local h
+	h="$(sed -n 's/.*"host": *"\([^"]*\)".*/\1/p' "$1" | head -1)"
+	[ -z "${h}" ] || [ "${h}" == "127.0.0.1" ] || [ "${h}" == "localhost" ] || [ "${h}" == "::1" ]
+}
+
 if [ -n "${domain}" ] ; then
 	doms="${domain}"
 else
@@ -39,23 +96,44 @@ else
 	doms=$(mysql -u root -p"${rootpass}" -N -e "SELECT nname FROM kloxo.domain" 2>/dev/null)
 fi
 
-found=""
+# SnappyMail: its data folder is made on the first visit; the domains folder may be made
+# before (SnappyMail adds its own files next to ours)
+if [ -f "${WEBMAIL}/snappymail/index.php" ] ; then
+	dir="${WEBMAIL}/snappymail/data/_data_/_default_/domains"
 
-for app in rainloop snappymail ; do
-	rdir="/home/kloxo/httpd/webmail/${app}"
+	if [ ! -d "${dir}" ] ; then
+		mkdir -p "${dir}"
+		chown -R apache:apache "${WEBMAIL}/snappymail/data/_data_"
+		chmod 750 "${WEBMAIL}/snappymail/data/_data_" "${WEBMAIL}/snappymail/data/_data_/_default_" "${dir}"
+	fi
 
-	for dir in "${rdir}"/data/_data_*/_default_/domains ; do
-		[ -d "${dir}" ] || continue
-		found=1
+	json="$(sm_json)"
 
-		for x in ${doms} ; do
-			echo "- ${app}: '${x}.ini' added"
-			echo "${ini_content}" > "${dir}/${x}.ini"
-			chown apache:apache "${dir}/${x}.ini"
-		done
+	for x in ${doms} ; do
+		f="${dir}/${x}.json"
+
+		# an .ini is imported with the global SSL settings: never leave one behind
+		rm -f "${dir}/${x}.ini"
+
+		if sm_ours "${f}" ; then
+			echo "${json}" > "${f}"
+			chown apache:apache "${f}"
+			chmod 640 "${f}"
+			echo "- snappymail: '${x}.json'"
+		else
+			echo "- snappymail: '${x}.json' points to another host, left alone"
+		fi
+	done
+fi
+
+for dir in "${WEBMAIL}"/rainloop/data/_data_*/_default_/domains ; do
+	[ -d "${dir}" ] || continue
+
+	for x in ${doms} ; do
+		echo "${ini_content}" > "${dir}/${x}.ini"
+		chown apache:apache "${dir}/${x}.ini"
+		echo "- rainloop: '${x}.ini'"
 	done
 done
-
-[ -z "${found}" ] && echo "- Open webmail once (webmail.yourdomain.com) so RainLoop/SnappyMail create their data directory"
 
 exit 0

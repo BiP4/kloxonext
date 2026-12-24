@@ -20,7 +20,8 @@
 #
 #    Every download is verified (SHA-256 published by upstream, or GitHub
 #    release digest) before it replaces the running copy; the previous copy is
-#    kept as <dir>.previous for a quick rollback.
+#    kept hidden as .<dir>.previous for a quick rollback (a visible webmail/<dir>.previous
+#    was listed as a webmail application).
 
 . /script/os.inc
 . /script/php-native.inc
@@ -97,12 +98,34 @@ verify_sha256() {
 	echo "${expected}  ${file}" | sha256sum -c --status
 }
 
-# Swap <newdir> into <target>, keeping the old copy as <target>.previous
+# hidden copy of the previous version: <parent>/.<name>.previous
+previous_of() {
+	local base
+	base="$(basename "$1")"
+	[ "${base#.}" != "${base}" ] && { echo "$1.previous" ; return ; }
+	echo "$(dirname "$1")/.${base}.previous"
+}
+
+# Swap <newdir> into <target>, keeping the old copy hidden (previous_of)
 swap_in() {
-	local new="$1" target="$2"
-	rm -rf "${target}.previous"
-	[ -d "${target}" ] && mv "${target}" "${target}.previous"
+	local new="$1" target="$2" prev
+	prev="$(previous_of "${target}")"
+	rm -rf "${prev}" "${target}.previous"
+	[ -d "${target}" ] && mv "${target}" "${prev}"
 	mv "${new}" "${target}"
+}
+
+# copies kept visible by older versions (webmail/snappymail.previous was offered as a
+# webmail application, with its redirect-to-<dir>.previous.php)
+hide_previous() {
+	local d
+	for d in "${WEBMAIL}"/*.previous "${PMA}.previous" "${ADMINER}.previous" ; do
+		[ -d "${d}" ] || continue
+		rm -rf "$(previous_of "${d%.previous}")"
+		mv "${d}" "$(previous_of "${d%.previous}")"
+		log "- ${d} moved to $(previous_of "${d%.previous}")"
+	done
+	rm -f "${WEBMAIL}"/redirect-to-*.previous.php
 }
 
 mysql_root_pass() {
@@ -320,6 +343,14 @@ update_snappymail() {
 	log "  + SnappyMail ${latest} installed"
 }
 
+# the domains of the server in SnappyMail, connected to this server (127.0.0.1, the
+# certificate not verified on loopback); after every run, also when up to date
+snappymail_domains() {
+	[ "${MODE}" == "check" ] && return 0
+	[ -f "${WEBMAIL}/snappymail/index.php" ] || return 0
+	sh /script/add-rainloop-domains >> "${LOG}" 2>&1
+}
+
 # ---------------------------------------------------------------------------
 # Adminer (PostgreSQL databases; one PHP file, GitHub release digest)
 # ---------------------------------------------------------------------------
@@ -391,9 +422,11 @@ ensure_tools
 
 log "=== thirdparty-update (${MODE}) ==="
 
+[ "${MODE}" != "check" ] && hide_previous
+
 want phpmyadmin && update_phpmyadmin
 want roundcube && update_roundcube
-want snappymail && update_snappymail
+want snappymail && { update_snappymail ; snappymail_domains ; }
 want adminer && update_adminer
 notice_abandoned
 

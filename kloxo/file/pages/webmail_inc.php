@@ -4,7 +4,8 @@
 	$apps = array();
 
 	foreach (glob("*", GLOB_ONLYDIR) as $dir) {
-		if (in_array($dir, array('img', 'images', 'disabled'), true) || !file_exists("{$dir}/index.php")) {
+		// <app>.previous: a copy kept by the updater, not an application
+		if (in_array($dir, array('img', 'images', 'disabled'), true) || (substr($dir, -9) === '.previous') || !file_exists("{$dir}/index.php")) {
 			continue;
 		}
 
