@@ -465,6 +465,7 @@ See [CHANGELOG.md](CHANGELOG.md).
 `tests/clamavtest.sh files|mail|links|actions` – antivirus in such a container (harmless EICAR test file).
 `tests/apitest.py <admin password>` – REST API, old API, tokens, PHP versions and certificates in such a container
 (`tests/acmeserver.py` takes the place of Let's Encrypt).
+`tests/webfeaturestest.py` – *Domain > Web Features* as a client, with normal and hostile values, in such a container.
 `tests/apimodules.php whmcs|fossbilling ...` – the billing modules against such a container (WHMCS itself is simulated).
 
 Example (smoke test in a fresh container):

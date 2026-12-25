@@ -19,15 +19,18 @@ if (file_exists($altconf)) {
 
 $webdocroot = $rootpath;
 
-$mfile = "{$webdocroot}/{$microcache_insert_into}";
+// KloxoNext - this file belongs to the client and runs for every web server, not only for
+// hiawatha: always as the user of the site, never as root (a directory may be a link)
+$mfile = "{$webdocroot}/" . ltrim($microcache_insert_into, '/');
 
 if (file_exists($mfile)) {
-	@exec("sed -i '/X-Hiawatha-Cache:/d' {$mfile}");
+	$msed = "runuser -u " . escapeshellarg($user) . " -- sed -i ";
+	$mtime = intval($microcache_time);
 
-	if (intval($microcache_time) > -1) {
-		@exec("sed -i '1s/^/<" . "?php header(\"X-Hiawatha-Cache: {$microcache_time}\"); " . "?>\\n/' {$mfile}");
-	} else {
-		@exec("sed -i '/header(\"X-Hiawatha-Cache:/d' {$mfile}");
+	@exec($msed . escapeshellarg("/X-Hiawatha-Cache:/d") . " " . escapeshellarg($mfile) . " 2>/dev/null");
+
+	if ($mtime > -1) {
+		@exec($msed . escapeshellarg("1s/^/<" . "?php header(\"X-Hiawatha-Cache: {$mtime}\"); ?" . ">\\n/") . " " . escapeshellarg($mfile) . " 2>/dev/null");
 	}
 }
 

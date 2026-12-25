@@ -37,6 +37,17 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
 - A failed request shows the reason given by Let's Encrypt.
 
 ### Web server
+- **Security: a client could run commands as root, and read files of the server or stop nginx and
+  Apache,** through the fields of *Domain > Web Features* (headers, timeout, microcache, static files
+  expire). They are now checked when saved; a wrong value already in the database is replaced by the
+  default, and of the headers only the wrong lines are left out. Update servers with clients you do
+  not know, then **run `sh /script/fixweb` once**: the update does not write the configuration of the
+  existing sites again.
+- Headers (CSP, HSTS and others) are lines like `Name "value"`, the value without `"`, `\`, `$` or `%`
+  and with at most 4000 characters. An empty line no longer breaks the configuration.
+- The line for the microcache of Hiawatha is written in `index.php` as the user of the site, not as
+  root: through a link it could change files of others.
+- *Web Features*: a timeout of 0 (reset) gave an error page.
 - AlmaLinux 9: adding or changing a domain could leave all sites down for a few seconds (nginx
   restarted on a half-written `listen_ssl.conf`). A running nginx is no longer stopped when its new
   configuration has errors.

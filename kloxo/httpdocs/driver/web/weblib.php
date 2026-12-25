@@ -1516,27 +1516,141 @@ HTML);
 //	function updateWebselector($param)
 	function updateWebfeatures($param)
 	{
-		global $gbl, $sgbl, $login, $ghtml;
+		global $login;
 
-		$this->web_selected = $param['web_selected'];
-		$this->php_selected = $param['php_selected'];
+		// KloxoNext - all these fields are written in the configuration of the web servers
+		// and the form is open to clients. A field that is not in the form keeps its value.
+		if (isset($param['web_selected']) && !in_array($param['web_selected'], array('', 'front-end', 'back-end'), true)) {
+			throw new lxException($login->getThrow('webfeatures_choice_not_valid'), 'web_selected', 'web_selected');
+		}
 
-		if ($param['time_out'] === '0') { $param['time_out'] = self::geTimeoutDefault(); }
-		$this->time_out = $param['time_out'];
+		if (isset($param['php_selected']) && !in_array($param['php_selected'], array_merge(array('', '--PHP Used--'), self::getPhpSelectedList()), true)
+				&& !preg_match('/^php([0-9]+m)?$/D', is_string($param['php_selected']) ? $param['php_selected'] : '?')) {
+			throw new lxException($login->getThrow('webfeatures_choice_not_valid'), 'php_selected', 'php_selected');
+		}
 
-		if ($param['microcache_time'] === '0') { $param['microcache_time'] = self::getMicrocacheTimeDefault(); }
-		$this->microcache_time = $param['microcache_time'];
-		$this->microcache_insert_into = $param['microcache_insert_into'];
+		foreach (array('time_out', 'microcache_time', 'static_files_expire') as $k) {
+			if (isset($param[$k])) {
+				$param[$k] = self::cleanFeatureNumber($k, $param[$k]);
 
-		$this->general_header = $param['general_header'];
-		$this->https_header = $param['https_header'];
+				if ($param[$k] === null) {
+					throw new lxException($login->getThrow("webfeatures_{$k}_not_valid"), $k, $k);
+				}
+			}
+		}
 
-		if ($param['static_files_expire'] === '0') { $param['static_files_expire'] = self::getStaticFilesExpireDefault(); }
-		$this->static_files_expire = $param['static_files_expire'];
+		if (isset($param['microcache_insert_into'])) {
+			$param['microcache_insert_into'] = self::cleanInsertInto($param['microcache_insert_into']);
 
-		$this->disable_pagespeed = $param['disable_pagespeed'];
+			if ($param['microcache_insert_into'] === null) {
+				throw new lxException($login->getThrow('webfeatures_insert_into_not_valid'), 'microcache_insert_into', 'microcache_insert_into');
+			}
+		}
+
+		foreach (array('general_header', 'https_header') as $k) {
+			if (isset($param[$k])) {
+				$param[$k] = self::cleanHeaders($param[$k], $bad);
+
+				if ($bad) {
+					throw new lxException($login->getThrow('webfeatures_header_not_valid'), $k, "{$k}, line " . implode(', ', $bad));
+				}
+			}
+		}
+
+		foreach (array('web_selected', 'php_selected', 'time_out', 'microcache_time', 'microcache_insert_into',
+				'general_header', 'https_header', 'static_files_expire', 'disable_pagespeed') as $k) {
+			if (isset($param[$k])) {
+				$this->$k = $param[$k];
+			}
+		}
 
 		return $param;
+	}
+
+	// KloxoNext - the checks of the fields above, used by the form (error) and by web__lib.php
+	// (values already in the database: what is not valid is replaced by the default)
+
+	/** the number as text, the default for nothing or 0, null when not valid; -1 = off, where it exists */
+	static function cleanFeatureNumber($field, $value)
+	{
+		// default, maximum, can be turned off
+		$rules = array(
+			'time_out' => array(self::getTimeoutDefault(), 86400, false),
+			'microcache_time' => array(self::getMicrocacheTimeDefault(), 31536000, true),
+			'static_files_expire' => array(self::getStaticFilesExpireDefault(), 3650, true),
+		);
+
+		list($default, $max, $off) = $rules[$field];
+
+		$value = is_scalar($value) ? trim((string)$value) : 'x';
+
+		if ($value === '') {
+			return $default;
+		}
+
+		if ($off && preg_match('/^-[0-9]+$/D', $value)) {
+			return '-1';
+		}
+
+		if (!preg_match('/^[0-9]{1,9}$/D', $value) || ((int)$value > $max)) {
+			return null;
+		}
+
+		return ((int)$value === 0) ? $default : (string)(int)$value;
+	}
+
+	/** a file inside the document root ("/index.php"), null when not valid; no name starts with a dot */
+	static function cleanInsertInto($value)
+	{
+		$value = is_scalar($value) ? trim((string)$value) : '?';
+
+		if ($value === '') {
+			return self::getMicrocacheInsertIntoDefault();
+		}
+
+		$value = '/' . ltrim($value, '/');
+
+		return ((strlen($value) < 256) && preg_match('#^(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$#D', $value)) ? $value : null;
+	}
+
+	/**
+	 * The valid lines, as: Name "value". $bad gets the numbers of the other ones.
+	 *
+	 * Not accepted in a value, because of what they do in one of the servers:
+	 *   " and \   end the string or escape its end
+	 *   $         variable in nginx (unknown: it does not start), ${...} in apache
+	 *   %         format in apache (unknown: it does not start), %{...} reads variables
+	 *   expr=     at the beginning: expression in apache, it can read files
+	 *   ### begin and the like: getParseInlinePhp() cuts the file there
+	 * and more than 4096 characters stop nginx.
+	 */
+	static function cleanHeaders($text, &$bad = null)
+	{
+		$bad = array();
+		$out = array();
+
+		foreach (preg_split('/\r\n|\r|\n/', is_scalar($text) ? (string)$text : '?') as $i => $line) {
+			$line = trim($line);
+
+			if ($line === '') {
+				continue;
+			}
+
+			// a value of one word worked without quotes too, and in nginx with "always" at the end
+			if (preg_match('/^([A-Za-z0-9][A-Za-z0-9_-]{0,99})[ \t]+(?:"([^"]+)"|\'([^\']+)\'|([^\s"\';{}#]+))(?:[ \t]+always)?$/D', $line, $m)) {
+				$value = trim(end($m));
+
+				if (preg_match('/^[\x20-\x7e]{1,4000}$/D', $value) && !preg_match('/["\\\\$%]|^expr=|(###|;;;|\/\/\/) begin/i', $value)) {
+					$out[] = "{$m[1]} \"{$value}\"";
+
+					continue;
+				}
+			}
+
+			$bad[] = $i + 1;
+		}
+
+		return implode("\n", $out);
 	}
 
 	function postUpdate()
