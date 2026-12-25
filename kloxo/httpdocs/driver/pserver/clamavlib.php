@@ -765,7 +765,7 @@ class clamav extends lxclass
 
 	static function select($k, $v, $list)
 	{
-		$o = "<select name=\"kn_av_{$k}\">";
+		$o = "<select id=\"kn_av_{$k}\" name=\"kn_av_{$k}\">";
 
 		foreach ($list as $i => $t) {
 			$o .= '<option value="' . $i . '"' . (((string)$i === (string)$v) ? ' selected' : '') . '>' . KnClam::h($t) . '</option>';
@@ -780,17 +780,17 @@ class clamav extends lxclass
 		$onoff = array('on' => 'Yes', 'off' => 'No');
 ?>
 	<?= self::form('settings', 'kn-av-card kn-av-form') ?>
-		<label>Scan files as soon as they are written<?= self::select('FILES', $c['FILES'], $onoff) ?>
+		<label for="kn_av_FILES">Scan files as soon as they are written<?= self::select('FILES', $c['FILES'], $onoff) ?>
 			<span>FTP, uploads of the sites, File Manager, SSH, mailboxes.</span></label>
-		<label>When a file is infected<?= self::select('FILE_ACTION', $c['FILE_ACTION'], array('quarantine' => 'Move it to quarantine', 'alert' => 'Only alert, I decide')) ?></label>
-		<label>Scan the mail, received and sent<?= self::select('MAIL', $c['MAIL'], $onoff) ?></label>
-		<label>When a message is infected<?= self::select('MAIL_ACTION', $c['MAIL_ACTION'], array('quarantine' => 'Keep it in quarantine, do not deliver it', 'reject' => 'Refuse it (the sender gets an error)', 'alert' => 'Deliver it and alert, I decide')) ?></label>
-		<label>Full scan of all accounts<?= self::select('SCHEDULE', $c['SCHEDULE'], array('off' => 'Never', 'daily' => 'Every day', 'weekly' => 'Every Sunday')) ?>
+		<label for="kn_av_FILE_ACTION">When a file is infected<?= self::select('FILE_ACTION', $c['FILE_ACTION'], array('quarantine' => 'Move it to quarantine', 'alert' => 'Only alert, I decide')) ?></label>
+		<label for="kn_av_MAIL">Scan the mail, received and sent<?= self::select('MAIL', $c['MAIL'], $onoff) ?></label>
+		<label for="kn_av_MAIL_ACTION">When a message is infected<?= self::select('MAIL_ACTION', $c['MAIL_ACTION'], array('quarantine' => 'Keep it in quarantine, do not deliver it', 'reject' => 'Refuse it (the sender gets an error)', 'alert' => 'Deliver it and alert, I decide')) ?></label>
+		<label for="kn_av_SCHEDULE">Full scan of all accounts<?= self::select('SCHEDULE', $c['SCHEDULE'], array('off' => 'Never', 'daily' => 'Every day', 'weekly' => 'Every Sunday')) ?>
 			<span>Finds what newer signatures know about older files.</span></label>
-		<label>Hour of the full scan<input type="number" name="kn_av_SCAN_HOUR" min="0" max="23" value="<?= $h($c['SCAN_HOUR']) ?>" required></label>
-		<label>Delete quarantined files after (days)<input type="number" name="kn_av_KEEP_DAYS" min="1" max="999" value="<?= $h($c['KEEP_DAYS']) ?>" required></label>
-		<label>Largest file scanned (MB)<input type="number" name="kn_av_MAX_MB" min="5" max="1000" value="<?= $h($c['MAX_MB']) ?>" required></label>
-		<label>Folders not scanned<input type="text" name="kn_av_EXCLUDE" value="<?= $h($c['EXCLUDE']) ?>" placeholder="/home/client/folder, /home/client2/backups">
+		<label for="kn_av_SCAN_HOUR">Hour of the full scan<input type="number" id="kn_av_SCAN_HOUR" name="kn_av_SCAN_HOUR" min="0" max="23" value="<?= $h($c['SCAN_HOUR']) ?>" required></label>
+		<label for="kn_av_KEEP_DAYS">Delete quarantined files after (days)<input type="number" id="kn_av_KEEP_DAYS" name="kn_av_KEEP_DAYS" min="1" max="999" value="<?= $h($c['KEEP_DAYS']) ?>" required></label>
+		<label for="kn_av_MAX_MB">Largest file scanned (MB)<input type="number" id="kn_av_MAX_MB" name="kn_av_MAX_MB" min="5" max="1000" value="<?= $h($c['MAX_MB']) ?>" required></label>
+		<label for="kn_av_EXCLUDE">Folders not scanned<input type="text" id="kn_av_EXCLUDE" name="kn_av_EXCLUDE" value="<?= $h($c['EXCLUDE']) ?>" placeholder="/home/client/folder, /home/client2/backups">
 			<span>Full paths, separated by commas.</span></label>
 		<div><button type="submit" class="kn-av-btn primary">Save</button></div>
 	</form>

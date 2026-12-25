@@ -61,8 +61,11 @@ VMAIL = HOME + '/vmail'
 CLIENTS = HOME + '/kloxo/client'
 PANEL_TMP = KLOXO + '/init/tmp'
 
+# folders everybody may write to: only watched, this program never creates files there
+PUBLIC_TMP = ('/tmp', '/var/tmp')  # NOSONAR
+
 # what the monitor looks at; the first item is also what a full scan walks
-ROOTS = (HOME, '/tmp', '/var/tmp', PANEL_TMP)
+ROOTS = (HOME,) + PUBLIC_TMP + (PANEL_TMP,)
 
 DEFAULTS = {
     'FILES': 'on',               # file monitor
@@ -419,7 +422,7 @@ def unlink_scanned(fd, st):
         cand = [path]
 
         # /tmp of a service with PrivateTmp is seen as /tmp from inside only
-        for t in ('/tmp', '/var/tmp'):
+        for t in PUBLIC_TMP:
             if below(path, t):
                 cand += [d + path[len(t):] for d in glob.glob(t + '/systemd-private-*/tmp')]
 
