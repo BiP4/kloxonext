@@ -7,6 +7,9 @@ class client__sync extends lxDriverClass {
 		// KloxoNext - unmount and remove the jailed shell before the account goes
 		exec("sh /script/kn-jail disable " . escapeshellarg($this->main->username) . " >/dev/null 2>&1");
 
+		KnClam::forget('account', $this->main->nname);
+		KnClam::forget('account', $this->main->getPathFromName());
+
 		lxshell_return("userdel", $this->main->username);
 
 		lxfile_rm_rec("__path_client_root/{$this->main->nname}");

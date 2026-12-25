@@ -1,0 +1,24 @@
+#!/bin/bash
+[ -z "$BASH_VERSION" ] && exec /bin/bash "$0" "$@"
+
+#    KloxoNext - the mail filters (milters) of Postfix, in their order:
+#      kloxo-clamav  antivirus, when installed and scanning mail (sh /script/kn-clamav)
+#      OpenDKIM      signs last, what leaves the server is what was signed
+#    A filter that does not answer never stops the mail (milter_default_action = accept).
+
+K="${KLOXO_PATH:-/usr/local/lxlabs/kloxo}"
+command -v postconf >/dev/null 2>&1 || exit 0
+
+list=""
+
+if [[ -f "${K}/etc/conf/clamav.enabled" ]] && ! grep -q '^MAIL=off' "${K}/etc/conf/clamav.conf" 2>/dev/null ; then
+	list="unix:kloxo-av/milter.sock"      # in the queue directory: also for a chrooted smtpd
+fi
+
+[[ -x /usr/sbin/opendkim ]] && list="${list:+${list} }inet:127.0.0.1:8891"
+
+[[ "$(postconf -h smtpd_milters)" == "${list}" && "$(postconf -h non_smtpd_milters)" == "${list}" ]] && exit 0
+
+postconf -e "milter_default_action = accept" "smtpd_milters = ${list}" "non_smtpd_milters = ${list}"
+systemctl is-active --quiet postfix && systemctl reload postfix
+exit 0

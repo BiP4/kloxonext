@@ -162,11 +162,7 @@ class ServerMail extends lxdb
 			//	if (csa($this->getParentO()->osversion, " 5")) {
 					$vlist['domainkey_flag'] = null;
 
-					if (!$this->virus_scan_flag) {
-						$this->virus_scan_flag = 'off';
-					}
-
-					$vlist['virus_scan_flag'] = null;
+					// KloxoNext - mail is scanned from Security > Antivirus (kloxo-clamav)
 
 					if (!$this->max_size) {
 						$this->max_size = "20971520";

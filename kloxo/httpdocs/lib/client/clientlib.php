@@ -586,6 +586,11 @@ class Client extends ClientBase
 				$alist[] = "a=list&c=pgsqluser";
 			}
 
+			// KloxoNext - antivirus, once installed from Admin > Security > Antivirus
+			if (KnClam::anyEnabled()) {
+				$alist[] = "a=show&o=virusalert";
+			}
+
 			$alist[] = "a=show&l[class]=ffile&l[nname]=/";
 			$alist['__v_dialog_defd'] = "a=updateform&sa=default_domain";
 

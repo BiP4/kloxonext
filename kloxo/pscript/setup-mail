@@ -127,10 +127,10 @@ if [ -x /usr/sbin/opendkim ] ; then
 
 	sh /script/fixmail-dkim >/dev/null 2>&1
 
-	pc "milter_default_action = accept"
-	pc "smtpd_milters = inet:127.0.0.1:8891"
-	pc "non_smtpd_milters = inet:127.0.0.1:8891"
 fi
+
+# antivirus (when installed) and OpenDKIM
+sh /script/fixmail-milters
 
 # --------------------------------------------------------------- Dovecot
 

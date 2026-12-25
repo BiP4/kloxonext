@@ -2,6 +2,18 @@
 
 All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCommunity/kloxo).
 
+## 2026-12-25 (after 9.1.1)
+
+### Security
+- Antivirus (*Security > Antivirus*, `sh /script/kn-clamav`, `setup.sh --with-clamav`): ClamAV
+  scans every file as soon as it is written in the accounts, every message received or sent
+  before it is accepted, and all accounts every week. Infected files and messages go to
+  quarantine (or are only reported / refused, as set).
+- The administrator has the list of all alerts with their history and can restore, deliver,
+  delete, quarantine or allow, one by one or several at once. Clients see in *Security > Virus
+  Alerts* only the alerts about their own files and domains.
+- *Mail Server Settings*: the option *Enable Virus Scan* is gone, it had no effect with Postfix.
+
 ## 2026-12-25 - version 9.1.1
 
 ### Security

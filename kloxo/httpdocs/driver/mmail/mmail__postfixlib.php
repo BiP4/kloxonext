@@ -12,6 +12,7 @@ class Mmail__Postfix extends lxDriverClass
 	{
 		KnMail::scheduleRebuild();
 		KnMail::removeMailbox($this->main->nname);
+		KnClam::forget('domain', $this->main->nname);
 	}
 
 	function dbactionUpdate($subaction)

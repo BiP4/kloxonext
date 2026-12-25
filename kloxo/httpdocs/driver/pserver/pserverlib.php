@@ -384,6 +384,7 @@ class pserver extends pservercore {
 		$alist[] = "a=show&o=lxguard";
 		$alist[] = "a=list&c=hostdeny";
 		$alist[] = "a=list&c=sshauthorizedkey";
+		$alist[] = "a=show&o=clamav";
 
 	//	$alist[] = "a=show&o=jailed";
 

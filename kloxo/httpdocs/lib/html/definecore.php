@@ -109,6 +109,10 @@ $gl_class_array["pgsqlgrant"] = "driver/pserver/pgsqllib.php";
 $gl_class_array["serverpgsql"] = "driver/pserver/pgsqllib.php";
 $gl_class_array["knpg"] = "driver/pserver/pgsqlcorelib.php";
 $gl_class_array["knpgui"] = "driver/pserver/pgsqlcorelib.php";
+// KloxoNext - antivirus (Admin > Security > Antivirus, Client > Virus Alerts)
+$gl_class_array["knclam"] = "driver/pserver/clamavlib.php";
+$gl_class_array["clamav"] = "driver/pserver/clamavlib.php";
+$gl_class_array["virusalert"] = "driver/pserver/clamavlib.php";
 $gl_class_array["resourceplan"] = "lib/html/resourceplanlib.php";
 $gl_class_array["ippool"] = "lib/html/ippoollib.php";
 $gl_class_array["mssqldbuser"] = "driver/pserver/ddatabaseuserlib.php";

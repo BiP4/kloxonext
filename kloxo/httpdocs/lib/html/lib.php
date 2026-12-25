@@ -6591,6 +6591,12 @@ function setInstallMailserver($nolog = null)
 
 		exec("sh /script/fixmail-sni >/dev/null 2>&1");
 	}
+
+	// antivirus installed from Admin > Security > Antivirus: its service runs the new code
+	if (is_file("/usr/local/lxlabs/kloxo/etc/conf/clamav.enabled")) {
+		log_cleanup("- Antivirus (sh /script/kn-clamav apply)", $nolog);
+		exec("sh /script/kn-clamav apply >/dev/null 2>&1");
+	}
 }
 
 function setInitialServer($nolog = null)

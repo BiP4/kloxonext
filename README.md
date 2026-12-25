@@ -33,6 +33,7 @@ Options (passed through to `kloxo/install/setup.sh`):
 | `--yes`                   | do not ask for confirmation                                    |
 | `--no-firewall`           | do not open the ports / switch on the firewall                 |
 | `--with-postgresql`       | also install PostgreSQL (otherwise from the panel, see *Databases*) |
+| `--with-clamav`           | also install the antivirus, needs 2 GB of RAM (otherwise from the panel, see *Antivirus*) |
 
 The panel listens on `https://<server>:7777` and `http://<server>:7778`.
 
@@ -295,6 +296,30 @@ as an error. *All Cron Tasks* lists the tasks of every client.
 * **Error pages** – one design for every HTTP error page of the panel and the websites;
   `cp.<domain>` only links to the panel and webmail, over https.
 
+### Antivirus
+
+*Security > Antivirus* installs ClamAV (packages of the distribution) and the KloxoNext service
+`kloxo-clamav` (`sh /script/kn-clamav install`). The virus signatures keep more than 1 GB of
+memory in use, so it is not part of the default installation; 2 GB (RAM + swap) are required.
+
+- **Files**: everything written below `/home` and in the temporary folders (FTP, uploads of the
+  sites, File Manager, SSH, mailboxes) is scanned as soon as it is closed, by one watch on the
+  file system (fanotify). Where the kernel of a container does not allow it, new files are
+  scanned every 5 minutes. What was written while the service was stopped is scanned at its start.
+- **Mail**: Postfix passes every message, received or sent, to the service (a milter) before it
+  accepts it. When the antivirus is stopped, mail is delivered without being scanned.
+- **Full scan**: weekly, daily or never, and *Scan now* for everything, a client or a folder.
+- **Infected**: files go to quarantine or are only reported; messages go to quarantine, are
+  refused, or are delivered with a warning header (*Settings*). Quarantined files are deleted
+  after 30 days.
+- **Alerts**: the administrator sees every alert with what was done and by whom, and can
+  restore / deliver, delete, quarantine or allow. A client sees in *Security > Virus Alerts*
+  only the alerts about its own files and its own domains, without actions.
+
+Files larger than 50 MB (*Settings*) are not scanned. ClamAV knows viruses and many web shells,
+not every hacked PHP file. The alerts and the quarantine are in `/var/lib/kloxo-clamav`. Every
+server (a slave too) has its own Antivirus page.
+
 ## DNS
 
 * BIND driver; subdomains live in the parent domain's zone; MX priorities 0-4.
@@ -410,6 +435,7 @@ See [CHANGELOG.md](CHANGELOG.md).
 `tests/container-phase1.sh` – smoke test run inside fresh AlmaLinux 9, AlmaLinux 10 and Ubuntu 26.04 containers.
 `tests/e2e-install.sh <container>` – full install in a systemd container, then domains with per-domain PHP and mail (`tests/mailtest.sh`).
 `tests/spamtest.sh <account@domain>` – spam filter end to end in such a container (both engines, Junk, IMAP learning).
+`tests/clamavtest.sh files|mail|links|actions` – antivirus in such a container (harmless EICAR test file).
 
 Example (smoke test in a fresh container):
 

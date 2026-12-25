@@ -34,6 +34,8 @@ case "${BASH_VERSION:-}" in "") exec /bin/bash "$0" "$@" ;; esac
 #                         DNS drivers, move the mail drivers to Postfix + Dovecot
 #   --with-postgresql     also install PostgreSQL (otherwise: Admin > Server > PostgreSQL
 #                         Server, or 'sh /script/pgsql-setup install' later)
+#   --with-clamav         also install the antivirus, ClamAV (needs 2 GB of RAM; otherwise:
+#                         Admin > Security > Antivirus, or 'sh /script/kn-clamav install')
 #
 
 ppath="/usr/local/lxlabs/kloxo"
@@ -63,6 +65,7 @@ OPT_MIGRATE=""
 OPT_PHP_ADD=""
 OPT_PHP_DEFAULT=""
 OPT_PGSQL=""
+OPT_CLAMAV=""
 
 if [[ -f "${ppath}/etc/conf/slave-db.db" ]] ; then
 	APP_TYPE='slave'
@@ -81,6 +84,7 @@ for arg in "$@" ; do
 		--php-add=*)        OPT_PHP_ADD="${arg#*=}" ;;
 		--php-default=*)    OPT_PHP_DEFAULT="${arg#*=}" ;;
 		--with-postgresql)  OPT_PGSQL=1 ;;
+		--with-clamav)      OPT_CLAMAV=1 ;;
 	esac
 done
 
@@ -318,6 +322,11 @@ sh /script/thirdparty-update --install
 if [[ -n "${OPT_PGSQL}" ]] ; then
 	step "Install PostgreSQL (--with-postgresql)"
 	sh /script/pgsql-setup install || echo "- PostgreSQL not installed: Admin > Server > PostgreSQL Server"
+fi
+
+if [[ -n "${OPT_CLAMAV}" ]] ; then
+	step "Install the antivirus (--with-clamav)"
+	sh /script/kn-clamav install || echo "- Antivirus not installed: Admin > Security > Antivirus"
 fi
 
 if [[ -n "${OPT_FIREWALL}" ]] ; then

@@ -318,6 +318,7 @@ if ($login->isAdmin()) {
 
 	$kn_b($kn_k('other'));
 	$kn_a("{$consumedlogin}frm_action=show&{$localhostquery}frm_o_o[1][class]=firewall", $kn_k('firewall'));
+	$kn_srv($kn_k('clamav'), "frm_action=show&{S}frm_o_o[1][class]=clamav");
 	$kn_srv($kn_t("a=show&o=sshconfig"), "frm_action=show&{S}frm_o_o[1][class]=sshconfig");
 
 	foreach (array('watchdog', 'hostdeny', 'sshauthorizedkey') as $c) {
@@ -370,6 +371,18 @@ foreach (array('ftpuser', 'mailaccount', 'mysqldb', 'mysqluser') as $c) {
 if (KnPg::anyEnabled()) {
 	$kn_pair("PostgreSQL Databases", "frm_action=list&{C}frm_o_cname=pgsqldb");
 	$kn_pair("PostgreSQL Users", "frm_action=list&{C}frm_o_cname=pgsqluser");
+}
+
+// KloxoNext - the alerts of the antivirus about this account
+if (KnClam::anyEnabled()) {
+	$kn_b($kn_k('security'));
+
+	// the administrator has every alert in Security > Antivirus
+	if (!$login->isAdmin()) {
+		$kn_pair($kn_k('virusalert'), "frm_action=show&{O}virusalert");
+	} elseif ($kn_client) {
+		$kn_a("frm_action=show&{$clientquery}frm_o_o[1][class]=virusalert", $kn_k('virusalert'));
+	}
 }
 
 $kn_b($kn_k('filemanager'));

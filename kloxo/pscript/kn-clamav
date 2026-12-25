@@ -1,0 +1,283 @@
+#!/bin/bash
+[ -z "$BASH_VERSION" ] && exec /bin/bash "$0" "$@"
+#
+#    KloxoNext - antivirus (Admin > Security > Antivirus): ClamAV with the KloxoNext service
+#    kloxo-clamav, which scans the files written below /home and the mail, and keeps the
+#    alerts and the quarantine (bin/clamav/kn_clamav.py).
+#
+#    It is not part of the default installation (the signatures need more than 1 GB of RAM):
+#    installed from the panel, or by 'install/setup.sh --with-clamav'.
+#
+#      kn-clamav install | install-bg     packages, signatures, services, mail filter
+#      kn-clamav remove                   stop it and remove the packages (the alerts and the
+#                                         quarantine in /var/lib/kloxo-clamav are kept)
+#      kn-clamav status                   JSON for the panel
+#      kn-clamav set KEY=VALUE ...        change settings (see 'valid' below) and apply them
+#      kn-clamav apply                    write the configuration again (update of the panel)
+#      kn-clamav update                   download new signatures now (they update by themselves)
+#      kn-clamav restart | log            restart the services / end of the installation log
+#      kn-clamav list '<json filter>'     the alerts, JSON
+#      kn-clamav act <id,id..> <action> <who>   restore | delete | quarantine | ignore
+#      kn-clamav scan-bg <folder>         scan a folder below /home; scan-stop stops it
+#      kn-clamav forget account|domain <name>   the account / domain was removed
+
+. /script/os.inc
+
+KP="${KLOXO_PATH:-/usr/local/lxlabs/kloxo}"
+CONF="${KP}/etc/conf/clamav.conf"
+FLAG="${KP}/etc/conf/clamav.enabled"
+LOCK="${KP}/etc/conf/clamav.installing"
+LOG="${KP}/log/clamav-install.log"
+PROG="${KP}/bin/clamav/kn_clamav.py"
+UNIT=/etc/systemd/system/kloxo-clamav.service
+MIN_MB=2000
+
+if os_is_el ; then
+	CLAMD_CONF=/etc/clamd.d/scan.conf
+	CLAMD_SOCK=/run/clamd.scan/clamd.sock
+else
+	CLAMD_CONF=/etc/clamav/clamd.conf
+	CLAMD_SOCK=/run/clamav/clamd.ctl
+fi
+
+die() { echo "ERROR=$*" ; exit 1 ; }
+say() { echo "- $*" ; }
+
+prog() { exec /usr/bin/python3 "${PROG}" "$@" ; }
+
+installed() { [[ -x /usr/sbin/clamd ]] ; }
+
+installing() {
+	local pid
+	[[ -f "${LOCK}" ]] || return 1
+	pid="$(cat "${LOCK}" 2>/dev/null)"
+	[[ -n "${pid}" ]] && kill -0 "${pid}" 2>/dev/null && return 0
+	rm -f "${LOCK}"
+	return 1
+}
+
+# RAM + swap, in MB
+memory_mb() { awk '/^(MemTotal|SwapTotal):/ {s += $2} END {print int(s / 1024)}' /proc/meminfo ; }
+
+yn() { if "$@" ; then echo true ; else echo false ; fi ; }
+
+# ------------------------------------------------------------------ settings
+
+valid() {
+	case "$1" in
+		FILES|MAIL)       [[ "$2" =~ ^(on|off)$ ]] ;;
+		FILE_ACTION)      [[ "$2" =~ ^(quarantine|alert)$ ]] ;;
+		MAIL_ACTION)      [[ "$2" =~ ^(quarantine|reject|alert)$ ]] ;;
+		SCHEDULE)         [[ "$2" =~ ^(off|daily|weekly)$ ]] ;;
+		SCAN_HOUR)        [[ "$2" =~ ^[0-9]{1,2}$ ]] && (( 10#$2 <= 23 )) ;;
+		KEEP_DAYS)        [[ "$2" =~ ^[0-9]{1,3}$ ]] && (( 10#$2 >= 1 )) ;;
+		MAX_MB)           [[ "$2" =~ ^[0-9]{1,4}$ ]] && (( 10#$2 >= 5 && 10#$2 <= 1000 )) ;;
+		EXCLUDE)          [[ -z "$2" || "$2" =~ ^/[^,[:cntrl:]]+(,/[^,[:cntrl:]]+)*$ ]] ;;
+		*)                return 1 ;;
+	esac
+}
+
+conf_get() {
+	local v
+	v="$(sed -n "s/^$1=//p" "${CONF}" 2>/dev/null | tail -1)"
+	echo "${v:-$2}"
+}
+
+do_set() {
+	local a k v tmp
+
+	for a in "$@" ; do
+		[[ "${a}" == *=* ]] && valid "${a%%=*}" "${a#*=}" || die "invalid value: ${a}"
+	done
+
+	tmp="$(mktemp "${CONF}.XXXXXX")" || die "cannot write ${CONF}"
+	[[ -f "${CONF}" ]] && cat "${CONF}" > "${tmp}"
+
+	for a in "$@" ; do
+		k="${a%%=*}" ; v="${a#*=}"
+		sed -i "/^${k}=/d" "${tmp}"
+		printf '%s=%s\n' "${k}" "${v}" >> "${tmp}"
+	done
+
+	chmod 0644 "${tmp}"
+	mv -f "${tmp}" "${CONF}"
+
+	[[ -f "${FLAG}" ]] && do_apply
+	return 0
+}
+
+# ------------------------------------------------------------------ configuration
+
+# our keys in one block at the end; the same keys above it are commented out
+write_clamd_conf() {
+	local max tmp
+	max="$(conf_get MAX_MB 50)"
+	tmp="$(mktemp)"
+
+	sed -e '/^# KloxoNext begin/,/^# KloxoNext end/d' -e 's/^Example/#&/' "${CLAMD_CONF}" 2>/dev/null \
+		| sed -E 's/^(LocalSocket|FixStaleSocket|MaxFileSize|MaxScanSize|StreamMaxLength|MaxThreads|ConcurrentDatabaseReload|TCPSocket|TCPAddr)[[:space:]]/#&/' > "${tmp}"
+
+	cat >> "${tmp}" <<-EOF
+	# KloxoNext begin (sh /script/kn-clamav)
+	LocalSocket ${CLAMD_SOCK}
+	FixStaleSocket yes
+	MaxFileSize ${max}M
+	MaxScanSize $(( max * 4 ))M
+	StreamMaxLength ${max}M
+	MaxThreads 6
+	ConcurrentDatabaseReload no
+	# KloxoNext end
+	EOF
+
+	if cmp -s "${tmp}" "${CLAMD_CONF}" ; then
+		rm -f "${tmp}"
+		return 1
+	fi
+
+	[[ -f "${CLAMD_CONF}" && ! -f "${CLAMD_CONF}.kn-orig" ]] && cp -a "${CLAMD_CONF}" "${CLAMD_CONF}.kn-orig"
+	cat "${tmp}" > "${CLAMD_CONF}"
+	chmod 0644 "${CLAMD_CONF}"
+	rm -f "${tmp}"
+	return 0
+}
+
+write_unit() {
+	cat > "${UNIT}" <<-EOF
+	[Unit]
+	Description=KloxoNext antivirus (files and mail)
+	After=network.target $(svc_name clamd).service
+	Wants=$(svc_name clamd).service
+
+	[Service]
+	ExecStart=/usr/bin/python3 ${PROG} daemon
+	Restart=always
+	RestartSec=5
+	LimitNOFILE=65536
+	Nice=5
+
+	[Install]
+	WantedBy=multi-user.target
+	EOF
+	systemctl daemon-reload
+}
+
+# a real answer: on Ubuntu systemd creates the socket before clamd is there
+wait_clamd() {
+	local i
+	for i in $(seq 1 60) ; do
+		/usr/bin/python3 "${PROG}" ping >/dev/null 2>&1 && return 0
+		[[ "$(systemctl is-failed "$(svc_name clamd)")" == "failed" ]] && return 1
+		sleep 2
+	done
+	return 1
+}
+
+do_apply() {
+	[[ -f "${FLAG}" ]] || return 0
+
+	if write_clamd_conf || ! svc_active clamd ; then
+		svc_enable clamd
+		svc_restart clamd || die "clamd did not start: journalctl -u $(svc_name clamd)"
+	fi
+
+	write_unit
+	systemctl enable kloxo-clamav >/dev/null 2>&1
+	systemctl restart kloxo-clamav || die "the service kloxo-clamav did not start"
+	sh /script/fixmail-milters
+}
+
+# ------------------------------------------------------------------ install / remove
+
+do_install() {
+	local mb
+	echo "$$" > "${LOCK}"
+	trap 'rm -f "${LOCK}"' EXIT
+	echo "=== $(date '+%F %T') install ClamAV"
+
+	mb="$(memory_mb)"
+	(( mb >= MIN_MB )) || die "ClamAV needs more than 1 GB of memory for its signatures; this server has ${mb} MB (RAM + swap), at least ${MIN_MB} MB are required"
+
+	pkg_install_logical clamav
+	installed || die "the ClamAV packages could not be installed"
+	command -v python3 >/dev/null || pkg_install python3
+
+	# its service holds the lock of the download
+	systemctl stop clamav-freshclam >/dev/null 2>&1
+	sed -i 's/^Example/#&/' /etc/freshclam.conf /etc/clamav/freshclam.conf 2>/dev/null
+	say "downloading the virus signatures"
+	freshclam || say "freshclam reported an error"
+	ls /var/lib/clamav/main.c?d /var/lib/clamav/daily.c?d >/dev/null 2>&1 || die "the virus signatures could not be downloaded (try again later)"
+	systemctl enable --now clamav-freshclam >/dev/null 2>&1
+
+	[[ -f "${CONF}" ]] || : > "${CONF}"
+	touch "${FLAG}"
+	say "starting the scanner (it loads the signatures, up to a minute)"
+	( do_apply ) || { rm -f "${FLAG}" ; exit 1 ; }
+
+	if ! wait_clamd ; then
+		rm -f "${FLAG}"
+		sh /script/fixmail-milters
+		systemctl disable --now kloxo-clamav >/dev/null 2>&1
+		journalctl -u "$(svc_name clamd)" -n 5 --no-pager -o cat
+		die "the scanner did not start: journalctl -u $(svc_name clamd)"
+	fi
+
+	echo "=== $(date '+%F %T') ClamAV installed"
+}
+
+do_install_bg() {
+	installing && die "the installation is running already"
+	mkdir -p "${KP}/log"
+	: > "${LOG}"
+	setsid bash /script/kn-clamav install >> "${LOG}" 2>&1 < /dev/null &
+	echo "$!" > "${LOCK}"
+}
+
+do_remove() {
+	installing && die "the installation is running"
+	rm -f "${FLAG}"
+	sh /script/fixmail-milters
+	systemctl disable --now kloxo-clamav >/dev/null 2>&1
+	rm -f "${UNIT}"
+	systemctl daemon-reload
+	svc_stop clamd ; svc_disable clamd
+	systemctl disable --now clamav-freshclam >/dev/null 2>&1
+	# shellcheck disable=SC2046
+	pkg_remove $(pkg_map clamav) >/dev/null 2>&1
+	installed && die "the ClamAV packages could not be removed"
+	return 0
+}
+
+do_status() {
+	local extra d='{}'
+	extra="\"installed\": $(yn installed), \"enabled\": $(yn test -f "${FLAG}"), \"installing\": $(yn installing), \"memory_mb\": $(memory_mb), \"min_mb\": ${MIN_MB}"
+
+	[[ -f "${FLAG}" ]] && d="$(/usr/bin/python3 "${PROG}" status 2>/dev/null)"
+	[[ "${d}" == '{'*'}' ]] || d='{}'
+
+	if [[ "${d}" == '{}' ]] ; then
+		echo "{${extra}}"
+	else
+		echo "{${extra}, ${d#\{}"
+	fi
+}
+
+case "$1" in
+	install)    do_install ;;
+	install-bg) do_install_bg ;;
+	remove)     do_remove ;;
+	status)     do_status ;;
+	set)        shift ; do_set "$@" ;;
+	apply)      do_apply ;;
+	update)     systemctl stop clamav-freshclam >/dev/null 2>&1
+	            freshclam ; rc=$?
+	            systemctl start clamav-freshclam >/dev/null 2>&1
+	            [[ ${rc} -eq 0 ]] || die "the signatures could not be updated" ;;
+	restart)    svc_restart clamd && systemctl restart kloxo-clamav || die "the antivirus did not start" ;;
+	log)        tail -n 40 "${LOG}" 2>/dev/null ;;
+	list|act|scan-bg|scan-stop|forget)
+	            # nothing was ever recorded here
+	            [[ -d /var/lib/kloxo-clamav || -f "${FLAG}" ]] || exit 0
+	            prog "$@" ;;
+	*)          die "usage: kn-clamav install|install-bg|remove|status|set|apply|update|restart|log|list|act|scan-bg|scan-stop|forget" ;;
+esac

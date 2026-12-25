@@ -96,7 +96,7 @@ pkg_map() {
 			dovecot)         echo "dovecot dovecot-mysql dovecot-pigeonhole" ;;
 			opendkim)        echo "opendkim opendkim-tools" ;;
 			spamassassin)    echo "spamassassin" ;;
-			clamav)          echo "clamav clamav-update clamd" ;;
+			clamav)          echo "clamav clamav-freshclam clamd" ;;
 			cron)            echo "cronie cronie-anacron crontabs" ;;
 			quota)           echo "quota" ;;
 			certbot)         echo "certbot" ;;
