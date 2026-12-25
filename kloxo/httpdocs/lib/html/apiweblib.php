@@ -37,7 +37,7 @@ class KnPhp
 	static function serverVersion()
 	{
 		$f = glob('../etc/flag/use_php*m.flg');
-		$v = $f ? preg_replace('/^use_|\.flg$/', '', basename($f[0])) : getNativePhpBranch() . 'm';
+		$v = $f ? substr(basename($f[0], '.flg'), strlen('use_')) : getNativePhpBranch() . 'm';
 		$id = self::id($v);
 
 		return ($id !== 'default') ? $id : implode('.', array_slice(explode('.', getPhpVersion()), 0, 2));
