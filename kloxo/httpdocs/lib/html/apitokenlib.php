@@ -76,7 +76,7 @@ class KnApi
 	/** a counter that starts again every $time seconds; $add = 0 only reads it: [count, seconds left] */
 	static function counter($kind, $key, $time, $add = 1)
 	{
-		$file = self::dir(self::RUN . '/' . $kind) . '/' . sha1($key);
+		$file = self::dir(self::RUN . '/' . $kind) . '/' . hash('sha256', $key);
 		$now = time();
 
 		if (!$add && !is_file($file)) {
