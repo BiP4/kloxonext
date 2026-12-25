@@ -53,6 +53,11 @@ function kn_api_cli($args)
 			return $ok ? 0 : 1;
 
 		case 'legacy':
+			// the installer: only on a server without accounts and without this setting
+			if (in_array('--if-new', $args, true) && (is_file(KnApi::DIR . '/settings.json') || (count(KnApiV1::rows('select nname from client')) > 1))) {
+				$args = array();
+			}
+
 			if (isset($args[0]) && !KnApi::setLegacyMode($args[0])) {
 				fwrite(STDERR, "ERROR: password, token or off\n");
 

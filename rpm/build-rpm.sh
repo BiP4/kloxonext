@@ -45,7 +45,7 @@ spec="${out}/SOURCES/kloxonext.spec"
 dist=''
 found='/tmp/knrpm/RPMS/noarch/*.rpm'
 
-if [ "${kind}" == "SRPMS" ] ; then
+if [[ "${kind}" == "SRPMS" ]] ; then
 	# one source package for all versions of the distribution
 	dist='--define "dist %{nil}"'
 	found='/tmp/knrpm/SRPMS/*.src.rpm'
