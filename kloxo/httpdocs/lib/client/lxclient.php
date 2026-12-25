@@ -879,7 +879,7 @@ abstract class Lxclient extends Lxdb
 
 		// MR -- php-fpm config mod update until client create 1 domain or more
 		lxshell_return("sh", "/script/fixphp", "--client={$this->nname}", "--nolog");
-		createRestartFile('php-fpm');
+		createRestartFile('reload-php-fpm');
 
 	//	return null;
 	}
@@ -962,7 +962,7 @@ abstract class Lxclient extends Lxdb
 
 			// MR -- php-fpm config mod update until client create 1 domain or more
 			lxshell_return("sh", "/script/fixphp", "--client={$this->nname}", "--nolog");
-			createRestartFile('php-fpm');
+			createRestartFile('reload-php-fpm');
 		}
 
 		if ($this->subaction === 'resendwelcome') {

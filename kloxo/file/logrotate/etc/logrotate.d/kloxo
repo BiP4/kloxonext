@@ -23,7 +23,7 @@
     missingok
     sharedscripts
     postrotate
-        sh /script/restart-web -y >/dev/null 2>&1 || true
+        sh /script/reload-web >/dev/null 2>&1 || true
     # Not required as no longer rotating kloxo logs
 	#   sh /script/restart -y >/dev/null 2>&1 || true
     endscript

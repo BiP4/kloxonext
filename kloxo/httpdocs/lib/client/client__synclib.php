@@ -24,7 +24,7 @@ class client__sync extends lxDriverClass {
 		lxfile_rm_rec("__path_customer_root/{$this->main->getPathFromName()}");
 
 		exec("'rm' -f /opt/configs/php-fpm/conf/php*/php-fpm.d/{$this->main->username}.conf");
-		createRestartFile("php-fpm");
+		createRestartFile("reload-php-fpm");
 	}
 
 	function dbactionAdd()

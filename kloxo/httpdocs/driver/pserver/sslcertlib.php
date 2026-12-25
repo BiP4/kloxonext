@@ -401,7 +401,7 @@ class SslCert extends Lxdb
 				}
 			}
 
-			createRestartFile("restart-web");
+			createRestartFile("reload-web");
 
 			// mail.<domain> back to the certificate of the server
 			KnMail::scheduleRebuild();
@@ -677,7 +677,7 @@ class SslCert extends Lxdb
 
 		exec("sh /script/fixweb --domain={$name}");
 	//	createRestartFile($gbl->getSyncClass(null, $this->syncserver, 'web'));
-		createRestartFile("restart-web");
+		createRestartFile("reload-web");
 	}
 
 	function isSelect()
@@ -1006,7 +1006,7 @@ class SslCert extends Lxdb
 
 		exec("sh /script/fixweb --domain={$name}");
 	//	createRestartFile($gbl->getSyncClass(null, $this->syncserver, 'web'));
-		createRestartFile("restart-web");
+		createRestartFile("reload-web");
 	}
 
 	function createStartapi()
@@ -1068,7 +1068,7 @@ class SslCert extends Lxdb
 		$this->text_ca_content = lfile_get_contents("{$stpath}/ca.cer");
 
 		exec("sh /script/fixweb --domain={$name}");
-		createRestartFile("restart-web");
+		createRestartFile("reload-web");
 	}
 
 	function createLink()
@@ -1107,7 +1107,7 @@ class SslCert extends Lxdb
 		exec("sh /script/fixweb --domain={$parent->nname}");
 		exec("sh /script/fixweb --domain={$this->parent_domain}");
 	//	createRestartFile($gbl->getSyncClass(null, $this->syncserver, 'web'));
-		createRestartFile("restart-web");
+		createRestartFile("reload-web");
 	}
 
 	static function getSslCertnameFromIP($ipname)

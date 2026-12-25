@@ -256,7 +256,7 @@ paths:
         default: {$ref: "#/components/responses/Error"}
     patch:
       operationId: changeDomain
-      summary: PHP version of a domain (domains:write)
+      summary: PHP version and HTTPS redirect of a domain (domains:write)
       requestBody:
         required: true
         content:
@@ -264,9 +264,10 @@ paths:
             schema:
               type: object
               additionalProperties: false
-              required: [php]
+              minProperties: 1
               properties:
                 php: {type: string, description: "id from /php-versions"}
+                https_redirect: {type: boolean, description: "send visitors from http to https; needs a valid certificate"}
       responses:
         "200": {$ref: "#/components/responses/Domain"}
         default: {$ref: "#/components/responses/Error"}
@@ -370,6 +371,7 @@ components:
         domain: {type: string}
         status: {type: string, enum: [active, suspended]}
         php: {type: string, description: "id from /php-versions", example: default}
+        https_redirect: {type: boolean, description: visitors are sent from http to https}
     Ssl:
       type: object
       properties:

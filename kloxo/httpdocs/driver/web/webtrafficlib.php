@@ -227,7 +227,7 @@ class webtraffic extends lxclass
 		dprintr($temp);
 		
 //		createRestartFile($driverapp);
-		createRestartFile("restart-web");
+		createRestartFile("reload-web");
 		return $temp;
 	}
 }

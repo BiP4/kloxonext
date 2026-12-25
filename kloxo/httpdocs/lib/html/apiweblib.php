@@ -2,7 +2,8 @@
 
 // KloxoNext - what the REST API (lib/html/apiv1lib.php) does with the sites:
 //   KnPhp  the PHP version of a domain, the same setting as Domain > Web Features
-//   KnSsl  Let's Encrypt certificates, asked for in the background (bin/api/kn_ssl.php)
+//   KnSsl  Let's Encrypt certificates, asked for in the background (bin/api/kn_ssl.php), and
+//          the redirect from http to https, the same setting as Domain > Web Basics
 
 class KnPhp
 {
@@ -70,7 +71,7 @@ class KnPhp
 
 		kn_register_shutdown(function () use ($client) {
 			lxshell_return('sh', '/script/fixphp', "--client={$client}", '--nolog');
-			createRestartFile('php-fpm');
+			createRestartFile('reload-php-fpm');
 		});
 	}
 
@@ -96,6 +97,27 @@ class KnSsl
 	const KEEP_DAYS = 30;
 
 	static $types = array('letsencrypt' => 'letsencrypt', 'link' => 'linked', 'self' => 'self-signed');
+
+	// ------------------------------------------------------------------- http to https
+
+	/** the configuration of Lighttpd has no such redirect */
+	static function canRedirect($web)
+	{
+		global $gbl;
+
+		return strpos($gbl->getSyncClass(null, $web->syncserver, 'web'), 'lighttpd') !== 0;
+	}
+
+	static function setRedirect($web, $on)
+	{
+		if ($web->isOn('force_https_redirect') === $on) {
+			return;
+		}
+
+		$web->force_https_redirect = $on ? 'on' : 'off';
+		$web->setUpdateSubaction('create_config');
+		$web->was();
+	}
 
 	// ------------------------------------------------------------------------- requests
 

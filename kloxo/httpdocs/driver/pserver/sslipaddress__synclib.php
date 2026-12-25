@@ -36,6 +36,6 @@ class sslipaddress__sync extends lxDriverClass
 		lfile_put_contents("{$path}/{$name}.pem", $contentspem);
 
 	//	createRestartFile($this->main->__var_webdriver);
-		createRestartFile("restart-web");
+		createRestartFile("reload-web");
 	}
 }

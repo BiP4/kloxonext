@@ -1,0 +1,6 @@
+#!/bin/bash
+[ -z "$BASH_VERSION" ] && exec /bin/bash "$0" "$@"
+
+#    KloxoNext - PHP-FPM reads its pools and php.ini again without a restart, see reload-web
+
+exec /bin/bash /script/reload-web --php-fpm

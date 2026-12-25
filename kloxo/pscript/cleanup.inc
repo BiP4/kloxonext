@@ -65,6 +65,9 @@ fi
 echo "*** Restart services - END ***"
 echo
 
+## KloxoNext - the daemon that applies the queued restarts and reloads runs the new code too
+systemctl --no-block try-restart kloxo-wrap >/dev/null 2>&1
+
 . /script/counter-end.inc
 
 #fix for "the working directory is not writable" named startup

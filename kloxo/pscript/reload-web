@@ -1,0 +1,193 @@
+#!/bin/bash
+[ -z "$BASH_VERSION" ] && exec /bin/bash "$0" "$@"
+
+#    KloxoNext - the web servers read their configuration again without a restart: open connections
+#    are not cut and no site is down. The panel runs it after every change of a site.
+#
+#      sh /script/reload-web          PHP-FPM (only when its pools changed), lighttpd, nginx, hiawatha, httpd
+#      sh /script/reload-php-fpm      PHP-FPM, always (php.ini may have changed)
+#
+#    - A configuration with errors is not loaded: the service goes on with the one it has (exit code 1).
+#    - A service that is enabled but not running is started.
+#    - One that cannot take the change this way is restarted (nginx: another address on a port in use).
+#    Another web server, cache or type of PHP needs  sh /script/restart-web  as before.
+
+if [ "$1" == "--help" ] || [ "$1" == "-h" ] ; then
+	sed -n '4,16s/^#//p' "$0"
+	exit 0
+fi
+
+what="web"
+[ "$1" == "--php-fpm" ] && what="php-fpm"
+
+if [ "$(ps --no-headers -o comm 1)" != "systemd" ] ; then
+	exec /bin/bash /script/restart-${what} -y
+fi
+
+state="/run/kloxo-reload"
+mkdir -p "${state}"
+
+# one at a time; a request that waited while a newer one began to read the files has nothing left to do
+asked="$(date +%s%N)"
+exec 9>"${state}/lock"
+flock -w 300 9
+began="$(cat "${state}/${what}.began" 2>/dev/null)"
+
+if [ "${began:-0}" -gt "${asked}" ] ; then
+	exit 0
+fi
+
+date +%s%N > "${state}/${what}.began"
+
+enabled() {
+	[ "$(systemctl is-enabled "$1" 2>/dev/null)" == "enabled" ] || [ "$(chkconfig --list "$1" 2>/dev/null|grep ':on')" != "" ]
+}
+
+main_pid() {
+	systemctl show -p MainPID --value "$1" 2>/dev/null
+}
+
+# the configuration file of a running PHP-FPM, from the title of its process
+fpm_conf() {
+	tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null | sed -n 's/^php-fpm: master process (\([^)]*\)).*/\1/p'
+}
+
+fpm_state() {
+	local conf="$(fpm_conf "$1")"
+	echo "$1 $(cat "${conf}" "$(dirname "${conf}")"/php-fpm.d/*.conf 2>/dev/null|sha256sum|cut -d' ' -f1)"
+}
+
+# is the new configuration good? $1 = service, $2 = its main process
+good() {
+	local exe args=() out=() a
+	exe="$(readlink "/proc/$2/exe")"
+	exe="${exe% (deleted)}"
+
+	case "$1" in
+		nginx)
+			nginx -t
+			;;
+		php*)
+			"${exe}" -y "$(fpm_conf "$2")" -t
+			;;
+		httpd)
+			# as it was started, without the option that keeps it in the foreground
+			mapfile -d '' -t args < "/proc/$2/cmdline"
+			for a in "${args[@]:1}" ; do
+				[ "${a}" == "-DFOREGROUND" ] && continue
+				if [ "${a}" == "FOREGROUND" ] && [ "${out[-1]}" == "-D" ] ; then
+					unset 'out[-1]'
+					continue
+				fi
+				out+=("${a}")
+			done
+			"${exe}" "${out[@]}" -t
+			;;
+		*)
+			# lighttpd: its ExecReload tests by itself
+			true
+			;;
+	esac >/dev/null 2>&1
+}
+
+# waits until the main process $1 has a child that is not in the list $2
+new_child() {
+	local i p
+	for i in $(seq 80) ; do
+		for p in $(pgrep -P "$1") ; do
+			[[ " $2 " == *" ${p} "* ]] || return 0
+		done
+		kill -0 "$1" 2>/dev/null || return 1
+		sleep 0.25
+	done
+	return 1
+}
+
+reload_one() {
+	local svc="$1" pid old try
+
+	if ! systemctl is-active -q "${svc}" ; then
+		systemctl reset-failed "${svc}" 2>/dev/null
+		echo "- ${svc}: not running, start"
+		systemctl start "${svc}"
+		return
+	fi
+
+	pid="$(main_pid "${svc}")"
+
+	if [ "${what}" == "web" ] && [[ "${svc}" == php* ]] && [ "$(cat "${state}/${svc}" 2>/dev/null)" == "$(fpm_state "${pid}")" ] ; then
+		echo "- ${svc}: no change"
+		return 0
+	fi
+
+	# the files may be in the middle of a change
+	for try in 1 2 3 4 5 6 ; do
+		good "${svc}" "${pid}" && break
+		if [ "${try}" == "6" ] ; then
+			echo "- ${svc}: NOT reloaded, its new configuration has errors; it goes on with the old one"
+			return 1
+		fi
+		sleep 1
+	done
+
+	[[ "${svc}" == php* ]] && fpm_state "${pid}" > "${state}/${svc}"
+	old="$(pgrep -P "${pid}"|tr '\n' ' ')"
+
+	if ! systemctl reload "${svc}" ; then
+		if [ "$(systemctl show -p CanReload --value "${svc}")" == "yes" ] ; then
+			echo "- ${svc}: NOT reloaded, see 'journalctl -u ${svc}'"
+			return 1
+		fi
+		echo "- ${svc}: restart"
+		systemctl restart "${svc}"
+		return
+	fi
+
+	case "${svc}" in
+		nginx)
+			# it says yes even when it cannot use the new configuration
+			if ! new_child "${pid}" "${old}" && good "${svc}" "${pid}" ; then
+				echo "- ${svc}: the change needs a restart"
+				systemctl restart "${svc}"
+				return
+			fi
+			;;
+		httpd)
+			# it ends when it cannot use the new configuration
+			new_child "${pid}" "${old}"
+			;;
+		*)
+			sleep 1
+			;;
+	esac
+
+	if ! systemctl is-active -q "${svc}" ; then
+		echo "- ${svc}: stopped at the reload, start"
+		systemctl reset-failed "${svc}" 2>/dev/null
+		systemctl start "${svc}"
+		return
+	fi
+
+	echo "- ${svc}: reloaded"
+}
+
+if [ -f /script/custom.restart-list.inc ] ; then
+	. /script/custom.restart-list.inc
+else
+	. /script/restart-list.inc
+fi
+
+list=("${list_phpfpm[@]}")
+[ "${what}" == "web" ] && list+=(lighttpd nginx hiawatha httpd)
+
+ret=0
+
+for item in "${list[@]}" ; do
+	enabled "${item}" || continue
+	reload_one "${item}" || ret=1
+done
+
+# after an error the next request must not be left out
+[ "${ret}" == "0" ] || 'rm' -f "${state}/${what}.began"
+
+exit ${ret}

@@ -174,6 +174,15 @@ def site(name, path='/v.php', port=80):
         return b'' if port == 443 else ''
 
 
+def web(url):
+    """status, text and redirect of a page (0 while the web server restarts)"""
+    try:
+        s, t, h = http('GET', url)
+    except OSError:
+        return 0, '', None
+    return s, t.strip(), h.get('Location')
+
+
 def ask(s, name, path, port):
     if port == 443:
         c = ssl._create_unverified_context()
@@ -207,7 +216,7 @@ default = r[1]['data'][0]['version']
 other = [x for x in vers if x not in ('default', default)]
 ok('versions: %s, default %s' % (', '.join(vers), default), vers[0] == 'default' and re.match(r'\d\.\d+$', default), r)
 ok('a new account has the default one', api(full, 'GET', '/accounts/apitone')[1]['data']['php'] == 'default'
-   and api(full, 'GET', '/accounts/apitone/domains/apitone.test')[1]['data'] == {'domain': 'apitone.test', 'status': 'active', 'php': 'default'})
+   and api(full, 'GET', '/accounts/apitone/domains/apitone.test')[1]['data'] == {'domain': 'apitone.test', 'status': 'active', 'php': 'default', 'https_redirect': False})
 for v in ('9.9', 'php84m', "8.4'; return 200; #", ''):
     ok('refused: %r' % v, api(full, 'PATCH', '/accounts/apitone/domains/apitone.test', {'php': v})[0] == 422)
 ok('refused for the account and for new ones', err(api(full, 'PATCH', '/accounts/apitone', {'php': '9.9'})) == (422, 'unknown_php_version')
@@ -262,6 +271,9 @@ try:
 
     ok('none yet', api(full, 'GET', S) == (200, {'data': {'certificate': None, 'request': None}}), api(full, 'GET', S))
     ok('nothing to delete', err(api(full, 'DELETE', S)) == (404, 'no_certificate'))
+    D = S[:-4]
+    ok('no redirect to https without a certificate', err(api(full, 'PATCH', D, {'https_redirect': True})) == (409, 'certificate_needed')
+       and err(api(full, 'PATCH', D, {'https_redirect': 'on'})) == (422, 'invalid_field') and err(api(full, 'PATCH', D, {})) == (422, 'missing_field'))
     for n in ('knca.test', 'apitone.test.example.com', 'example.com', 'test', '*.apitone.test', 'a;id.apitone.test', 'a$(id).apitone.test', '-x.apitone.test', 'www.apitone.test\n'):
         r = api(full, 'POST', S, {'names': ['apitone.test', n]})
         ok('name refused: %r' % n, err(r) == (422, 'invalid_name') or (n.endswith('\n') and r[0] == 202), r)
@@ -301,6 +313,18 @@ try:
     ok('  saved in the panel too', sql("select text_crt_content from sslcert where nname='apitone.test'").replace('\\n', '\n').split() == first)
     subprocess.run(['sh', '/script/fixssl'], capture_output=True)
     ok('  the weekly job keeps it', disk('apitone.test') == first and os.stat('/home/kloxo/ssl/apitone.test.key').st_mode & 0o777 == 0o600)
+
+    U = 'apitone.test/v.php?a=1'
+    r = api(full, 'PATCH', D, {'https_redirect': True})
+    ok('redirect to https', r[0] == 200 and r[1]['data']['https_redirect'] is True
+       and wait(lambda: web('http://' + U)[0] in (301, 302) and web('http://' + U)[2] == 'https://' + U), (r, web('http://' + U)))
+    ok('  the https site answers itself', wait(lambda: web('https://apitone.test/v.php') == (200, default, None)), web('https://apitone.test/v.php'))
+    api(full, 'POST', S, {'names': ['mail.apitone.test'], 'force': True})
+    r = done()
+    ok('  the certificate can still be renewed', r['request']['state'] == 'issued' and disk('apitone.test') != first, r)
+    first = disk('apitone.test')
+    r = api(full, 'PATCH', D, {'https_redirect': False, 'php': 'default'})
+    ok('  turned off', r[0] == 200 and r[1]['data']['https_redirect'] is False and wait(lambda: web('http://' + U)[:2] == (200, default)), (r, web('http://' + U)))
 
     # a certificate made in another way: a link to the one above
     T = '/accounts/apitone/domains/apit5.test/ssl'

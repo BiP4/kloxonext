@@ -657,14 +657,14 @@ class KnApiV1
 
 	function domainRows($name)
 	{
-		return self::rows('select d.nname, d.status, w.php_selected from domain d left join web w on w.nname = d.nname '
+		return self::rows('select d.nname, d.status, w.php_selected, w.force_https_redirect from domain d left join web w on w.nname = d.nname '
 			. 'where d.parent_clname = ' . self::str("client-{$name}") . ' order by d.nname');
 	}
 
 	static function domainData($r)
 	{
 		return array('domain' => $r['nname'], 'status' => ($r['status'] === 'off') ? 'suspended' : 'active',
-			'php' => KnPhp::id($r['php_selected']));
+			'php' => KnPhp::id($r['php_selected']), 'https_redirect' => (strtolower((string)$r['force_https_redirect']) === 'on'));
 	}
 
 	/** the row of a domain of the account */
@@ -749,11 +749,41 @@ class KnApiV1
 
 	function changeDomain($name, $domain)
 	{
-		$d = $this->body(array('php' => 'string'), array('php'));
+		$d = $this->body(array('php' => 'string', 'https_redirect' => 'boolean'));
+		self::need(count($d) > 0, 'missing_field', 'Send at least one of: php, https_redirect');
 		$this->ownDomain($name, $domain);
 		$web = $this->webOf($domain);
-		KnPhp::set($web, $this->phpFor($web, $d['php']));
+
+		// everything is checked before the first change
+		$php = isset($d['php']) ? $this->phpFor($web, $d['php']) : null;
+
+		if (!empty($d['https_redirect'])) {
+			$this->redirectable($web, $domain);
+		}
+
+		if ($php !== null) {
+			KnPhp::set($web, $php);
+		}
+
+		if (isset($d['https_redirect'])) {
+			KnSsl::setRedirect($web, $d['https_redirect']);
+		}
+
 		$this->domain($name, $domain);
+	}
+
+	/** without a good certificate the redirect would send every visitor to a warning of the browser */
+	function redirectable($web, $domain)
+	{
+		if (!KnSsl::canRedirect($web)) {
+			throw new KnApiError(409, 'redirect_not_available', 'Lighttpd has no redirect from http to https');
+		}
+
+		$cert = KnSsl::certificate($domain);
+
+		if (!$cert || !$cert['valid']) {
+			throw new KnApiError(409, 'certificate_needed', 'The domain has no valid certificate; ask for one first (POST .../ssl)');
+		}
 	}
 
 	function deleteDomain($name, $domain)

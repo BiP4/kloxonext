@@ -36,8 +36,8 @@ the panel, **Security > API Access** (the administrator and resellers have this 
 | `accounts:write` | create, suspend and unsuspend accounts, change plan, password, e-mail and PHP version |
 | `accounts:delete` | delete accounts, with their sites and mail |
 | `accounts:login` | make one-time links that log in to an account |
-| `domains:read` | see the domains of the accounts, their PHP version and SSL certificate |
-| `domains:write` | add and delete domains, set their PHP version and SSL certificate |
+| `domains:read` | see the domains of the accounts, their PHP version, SSL certificate and HTTPS redirect |
+| `domains:write` | add and delete domains, set their PHP version, SSL certificate and HTTPS redirect |
 | `plans:read` | see the resource plans and the DNS templates |
 
 A token of a reseller reaches only the accounts under that reseller. No token can change the account
@@ -256,7 +256,7 @@ the browser of the client to `url` right away: it works once, for 60 seconds.
 `dns_template` and `php`.
 
 ```json
-{"data":{"domain":"example.com","status":"active","php":"8.4"}}
+{"data":{"domain":"example.com","status":"active","php":"8.4","https_redirect":false}}
 ```
 
 ### PHP version
@@ -282,7 +282,7 @@ curl -X PATCH https://panel.example.com:7777/api/v1/accounts/john \
 
 A domain can be changed on its own afterwards, here or in the panel (*Domain > Web Features*).
 `php` of an account is the version for new domains; each domain shows its own. The change takes
-effect in a few seconds, when the web server restarts.
+effect in a few seconds, when the web server has read its new configuration.
 
 ### SSL certificate
 
@@ -320,7 +320,22 @@ longer `issuing`:
   certificate, so use `force` only when it is needed.
 - The server renews the certificates by itself.
 
-`DELETE` removes the certificate, whatever its type; the site goes back to the one of the server.
+`DELETE` removes the certificate, whatever its type; the site goes back to the one of the server. If the
+domain redirects to HTTPS, turn that off first.
+
+### Redirect to HTTPS
+
+Once the domain has a certificate, its visitors can be sent from `http://` to `https://`, the same setting
+as in the panel (*Domain > Web Basics*):
+
+```bash
+curl -X PATCH https://panel.example.com:7777/api/v1/accounts/john/domains/example.com \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"https_redirect":true}'
+```
+
+Without a valid certificate the answer is `certificate_needed`: visitors would only see a warning of their
+browser. Renewing the certificate works with the redirect on. Lighttpd has no such redirect
+(`redirect_not_available`).
 
 ### Errors
 
@@ -337,7 +352,7 @@ Decide by `code`; `message` is for people and may change.
 | 403 | `address_not_allowed`, `missing_permission`, `account_disabled`, `https_required` |
 | 404 | `not_found`, `account_not_found`, `domain_not_found`, `no_certificate` |
 | 405 | `method_not_allowed` |
-| 409 | `username_taken`, `domain_taken`, `has_accounts`, `account_suspended`, `quota_exceeded`, `php_not_selectable`, `has_certificate`, `ssl_request_running`, `ssl_not_available` |
+| 409 | `username_taken`, `domain_taken`, `has_accounts`, `account_suspended`, `quota_exceeded`, `php_not_selectable`, `has_certificate`, `ssl_request_running`, `ssl_not_available`, `certificate_needed`, `redirect_not_available` |
 | 413 | `too_large` |
 | 422 | `missing_field`, `unknown_field`, `invalid_field`, `invalid_username`, `invalid_password`, `invalid_email`, `invalid_domain`, `invalid_type`, `invalid_page`, `invalid_status`, `unknown_plan`, `unknown_dns_template`, `no_dns_template`, `unknown_php_version`, `invalid_name`, or another reason of the panel |
 | 429 | `too_many_attempts`, `rate_limited` |

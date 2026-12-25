@@ -222,7 +222,7 @@ class phpini__sync extends Lxdriverclass
 			}
 		}
 
-		createRestartFile("restart-php-fpm");
+		createRestartFile("reload-php-fpm");
 	}
 
 	function removeHtaccessOldPart()
@@ -271,7 +271,7 @@ class phpini__sync extends Lxdriverclass
 		// MR -- also restart php-fpm
 		$phptype = db_get_value("serverweb", "pserver-" . $this->syncserver, "php-type");
 		if (strpos($phptype, 'php-fpm') !== false) {
-			createRestartFile('php-fpm');
+			createRestartFile('reload-php-fpm');
 		}
 	}
 

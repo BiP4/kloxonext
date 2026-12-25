@@ -2,7 +2,7 @@
 # KloxoNext - a small ACME server for the tests, in the place of Let's Encrypt: it asks for the http-01
 # challenge like the real one and signs with a CA of its own. It does not check signatures: only for tests.
 #   python3 acmeserver.py <port> <folder for its CA>
-import base64, hashlib, http.server, json, os, subprocess, sys, urllib.request
+import base64, hashlib, http.server, json, os, ssl, subprocess, sys, urllib.request
 
 PORT, DIR = int(sys.argv[1]), sys.argv[2]
 URL = 'http://127.0.0.1:%d' % PORT
@@ -85,7 +85,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
         elif p[0] == 'chall':
             o = orders[n]
             try:
-                got = urllib.request.urlopen('http://%s/.well-known/acme-challenge/%s' % (o['names'][i], o['tokens'][i]), timeout=10).read().decode()
+                # Let's Encrypt too follows a redirect to https without checking the certificate there
+                got = urllib.request.urlopen('http://%s/.well-known/acme-challenge/%s' % (o['names'][i], o['tokens'][i]), timeout=10,
+                                             context=ssl._create_unverified_context()).read().decode()
             except Exception as e:
                 got = str(e)
             good = got.strip() == '%s.%s' % (o['tokens'][i], thumb['key'])

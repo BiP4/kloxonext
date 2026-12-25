@@ -136,6 +136,16 @@ function checkRestart()
 		lxfile_generic_chown("{$sgbl->__path_program_etc}/.restart", "lxlabs");
 	}
 
+	// KloxoNext - "reload-web": the configuration is read again without a restart, see /script/reload-web;
+	// not needed when a restart is asked for too
+	if (in_array('._restart_restart-web', (array)$res, true)) {
+		foreach (array('reload-web', 'reload-php-fpm') as $r) {
+			lunlink("__path_program_etc/.restart/._restart_{$r}");
+		}
+
+		$res = array_diff((array)$res, array('._restart_reload-web', '._restart_reload-php-fpm'));
+	}
+
 	foreach ((array)$res as $r) {
 		if (csb($r, "._restart_")) {
 			$cmd = strfrom($r, "._restart_");
@@ -179,7 +189,7 @@ function checkRestart()
 						exec_with_all_closed($c);
 					//	exec($c);
 					} else {
-						if (strpos($cmd, 'restart-') !== false) {
+						if (preg_match('/^(restart|reload)-/', $cmd)) {
 							exec_with_all_closed("sh /script/{$cmd} -y");
 						} elseif ($cmd === 'restart') {
 							exec_with_all_closed("sh /script/{$cmd} -y");

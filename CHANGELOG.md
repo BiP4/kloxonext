@@ -2,6 +2,18 @@
 
 All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCommunity/kloxo).
 
+## Not released yet
+
+### API
+- Redirect of a domain from `http` to `https` (`https_redirect`), for domains with a valid certificate.
+
+### Web server
+- Changes of a site, a certificate, an account or its PHP settings no longer restart nginx, Apache and
+  PHP-FPM: they read the new configuration (`sh /script/reload-web`, `sh /script/reload-php-fpm`), so
+  downloads and requests in progress are not cut and no site is down meanwhile. A configuration with
+  errors is not loaded, the services go on with the old one. The daily rotation of the logs does the
+  same. Only another web server, web cache, PHP type or PHP branch still needs a restart.
+
 ## 2026-12-26 - version 9.2.0
 
 ### API

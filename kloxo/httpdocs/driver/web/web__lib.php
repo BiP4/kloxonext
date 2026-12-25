@@ -1230,7 +1230,7 @@ class web__ extends lxDriverClass
 		// also update static config
 		$this->dbactionUpdate("static_config_update");
 
-		createRestartFile("restart-web");
+		createRestartFile("reload-web");
 	}
 
 	function fixDomainSSLPath()
