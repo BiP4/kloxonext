@@ -145,6 +145,10 @@ On any other system with docker (Windows: Git Bash) the same script builds the `
 an `almalinux:9` container. It packs the tracked files as they are now, uncommitted changes
 included; new files must be added first (`git add`).
 
+`bash rpm/build-rpm.sh --srpm` makes the source package instead (`rpm/SRPMS/`), one for all
+versions: upload it to a COPR project (*Builds > New Build > Upload*), which builds and signs the
+packages for `epel-9` and `epel-10`.
+
 A new version:
 
 1. `kloxo/bin/kloxoversion`: `<version>-<release>` (`--release=N` changes only the release);
