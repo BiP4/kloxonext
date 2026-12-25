@@ -11,7 +11,7 @@ class KnDbUi
 	{
 		global $ghtml;
 
-		$q = array();
+		$q = ($ghtml->knLoginAsQuery() !== '') ? array('frm_consumedlogin' => 'true') : array();
 		$i = 0;
 
 		foreach ((array)$ghtml->frm_o_o as $o) {

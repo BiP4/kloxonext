@@ -2138,6 +2138,11 @@ class HtmlLib
 			<input type="hidden" name="frm_ffile_c_file_permission_f">
 <?php
 		$post['frm_o_o'] = $this->__http_vars['frm_o_o'];
+
+		if ($this->knLoginAsQuery() !== '') {
+			$post['frm_consumedlogin'] = 'true';
+		}
+
 		$this->print_input_vars($post);
 ?>
 			<input type="hidden" name="frm_ffile_c_recursive_f" value="Off">
@@ -2282,6 +2287,11 @@ class HtmlLib
 			<input type="hidden" name="frm_ffile_c_file_ownership_f">
 <?php
 		$post['frm_o_o'] = $this->__http_vars['frm_o_o'];
+
+		if ($this->knLoginAsQuery() !== '') {
+			$post['frm_consumedlogin'] = 'true';
+		}
+
 		$this->print_input_vars($post);
 ?>
 			<input type="hidden" id="frm_ffile_c_user_f" name="frm_ffile_c_user_f" value="">
@@ -3415,6 +3425,12 @@ class HtmlLib
 		$str = implode("&", $string);
 
 		return "?frm_action=show&$str";
+	}
+
+	/** KloxoNext - the mark of a "Login as" page, for the links and redirects written by hand */
+	function knLoginAsQuery()
+	{
+		return ($this->frm_consumedlogin === 'true') ? 'frm_consumedlogin=true&' : '';
 	}
 
 	function getFullUrl($url, $p = "default")
@@ -5748,6 +5764,14 @@ class HtmlLib
 		global $gbl, $sgbl;
 
 		$current_url = $this->get_get_from_current_post(null);
+
+		// KloxoNext - "Login as": a panel page redirects inside the session of the client
+		// (logout.php, the way back to the administrator, is not one)
+		if (($this->knLoginAsQuery() !== '') && ($_SERVER['SCRIPT_NAME'] === '/display.php')
+				&& (strpos((string)$redirect_url, '/display.php?') === 0)
+				&& (strpos($redirect_url, 'frm_consumedlogin=') === false)) {
+			$redirect_url = '/display.php?' . $this->knLoginAsQuery() . substr($redirect_url, strlen('/display.php?'));
+		}
 
 		// KloxoNext - pages like phpinfo open in the same tab (no popup, which
 		// browsers block and which the redirect below used to cancel anyway)

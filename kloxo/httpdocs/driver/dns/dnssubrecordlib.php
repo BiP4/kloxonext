@@ -96,6 +96,11 @@ class DnsSubrecord extends Lxclass
 		global $ghtml;
 
 		$q = array('frm_action' => 'list', 'frm_o_cname' => 'dns_record_a');
+
+		if ($ghtml->knLoginAsQuery() !== '') {
+			$q['frm_consumedlogin'] = 'true';
+		}
+
 		$i = 0;
 
 		foreach ((array)$ghtml->frm_o_o as $o) {

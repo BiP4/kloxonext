@@ -269,8 +269,17 @@ abstract class Lxclient extends Lxdb
 	{
 		global $gbl, $sgbl, $login, $ghtml;
 
-		$session = initSession($this, null, $login->nname);
-		$session->ssession_vars['return_url'] = "/display.php?frm_action=show&{$ghtml->get_get_from_current_post(array('frm_action', 'frm_subaction'))}";
+		$parent = $login->nname;
+		$return = "/display.php?frm_action=show&{$ghtml->get_get_from_current_post(array('frm_action', 'frm_subaction'))}";
+
+		// KloxoNext - "Login as" from a "Login as" session replaces it: back to who started
+		if ($ghtml->knLoginAsQuery() !== '') {
+			$parent = $gbl->c_session->consuming_parent;
+			$return = "/display.php?frm_action=show";
+		}
+
+		$session = initSession($this, null, $parent);
+		$session->ssession_vars['return_url'] = $return;
 		$session->write();
 		$ghtml->print_redirect("/display.php?frm_consumedlogin=true&frm_action=show");
 	}

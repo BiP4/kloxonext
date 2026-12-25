@@ -84,6 +84,12 @@ class dns_record_a extends LxDnsClass
 		return true;
 	}
 
+	// KloxoNext - the page of a record keeps the tabs of its zone (Manage DNS, Add A, ...)
+	function createShowPropertyList(&$alist)
+	{
+		$alist['property'] = array();
+	}
+
 	function updateform($subaction, $param)
 	{
 		$vlist['hostname'] = array('M', null);

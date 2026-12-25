@@ -5,6 +5,13 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
 ## 2026-12-24 (after 9.1.0)
 
 ### Panel
+- *Login as*: the panel stays in the account of the client. The sidebar, the top bar, the
+  buttons of the MySQL / PostgreSQL Databases pages, the file permissions / ownership forms
+  and some redirects dropped the "Login as" mark, so the next page (or the change) was the
+  administrator's. The sidebar shows *Logged in as <client>* with the way back; Logout ends
+  only the session of the client and returns to the administrator.
+- DNS: the *DNS Records* list and the page of a record keep the tabs of the zone (Manage DNS,
+  Rebuild, Add A, ...). Lists without tabs of their own now show those of their object.
 - `https://<domain>:<panel port>` answers with the SSL certificate of the domain (TLS SNI):
   the panel offered only its own certificate (the hostname), so any other domain got
   *ERR_CERT_COMMON_NAME_INVALID*. Every name of a domain certificate that belongs to the

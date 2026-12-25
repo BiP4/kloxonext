@@ -45,6 +45,12 @@ if (isset($ghtml->frm_o_o[0]['class']) && ($ghtml->frm_o_o[0]['class'] === 'clie
 	&& isset($ghtml->frm_o_o[0]['nname']) && ((string)$ghtml->frm_o_o[0]['nname'] !== (string)$kn_user)) {
 	$kn_ctx_client = (string)$ghtml->frm_o_o[0]['nname'];
 }
+
+// --- "Login as": the links keep the session of the client; its logout is the way back
+$kn_as = $ghtml->knLoginAsQuery();
+$kn_as_h = $kn_h($kn_as);
+$kn_as_parent = ($kn_as !== '') ? (string)$gbl->c_session->consuming_parent : '';
+$kn_logout = '/lib/php/logout.php' . (($kn_as !== '') ? '?frm_consumedlogin=true' : '');
 ?>
 <body class="kn">
 <a class="kn-skip" href="#mmm">Skip to content</a>
@@ -52,7 +58,7 @@ if (isset($ghtml->frm_o_o[0]['class']) && ($ghtml->frm_o_o[0]['class'] === 'clie
 <div class="kn-shell">
 	<aside class="kn-sidebar" id="kn-sidebar" aria-label="Navigation">
 		<div class="kn-brand">
-			<a href="/display.php?frm_action=show" class="kn-brand-link">
+			<a href="/display.php?<?= $kn_as_h ?>frm_action=show" class="kn-brand-link">
 <?php if ($kn_logo) { ?>
 				<img src="<?= $kn_h($kn_logo) ?>" alt="" class="kn-brand-logo">
 <?php } else { ?>
@@ -62,11 +68,18 @@ if (isset($ghtml->frm_o_o[0]['class']) && ($ghtml->frm_o_o[0]['class'] === 'clie
 			</a>
 		</div>
 
+<?php if ($kn_as !== '') { ?>
+		<div class="kn-nav-context">
+			<span class="kn-nav-context-label">Logged in as</span>
+			<a class="kn-nav-context-name" href="/display.php?<?= $kn_as_h ?>frm_action=show"><?= $kn_h($kn_user) ?></a>
+			<a class="kn-nav-context-back" href="<?= $kn_h($kn_logout) ?>">&larr; <?= $kn_h($kn_as_parent) ?></a>
+		</div>
+<?php } ?>
 <?php if ($kn_ctx_client !== '') { ?>
 		<div class="kn-nav-context">
 			<span class="kn-nav-context-label">Client</span>
-			<a class="kn-nav-context-name" href="/display.php?frm_action=show&amp;frm_o_o[0][class]=client&amp;frm_o_o[0][nname]=<?= $kn_h(urlencode($kn_ctx_client)) ?>"><?= $kn_h($kn_ctx_client) ?></a>
-			<a class="kn-nav-context-back" href="/display.php?frm_action=show">&larr; <?= $kn_h($kn_user) ?></a>
+			<a class="kn-nav-context-name" href="/display.php?<?= $kn_as_h ?>frm_action=show&amp;frm_o_o[0][class]=client&amp;frm_o_o[0][nname]=<?= $kn_h(urlencode($kn_ctx_client)) ?>"><?= $kn_h($kn_ctx_client) ?></a>
+			<a class="kn-nav-context-back" href="/display.php?<?= $kn_as_h ?>frm_action=show">&larr; <?= $kn_h($kn_user) ?></a>
 		</div>
 <?php } ?>
 		<?= kn_nav_render($kn_sections) ?>
@@ -91,14 +104,14 @@ if (isset($ghtml->frm_o_o[0]['class']) && ($ghtml->frm_o_o[0]['class'] === 'clie
 
 			<div class="kn-topbar-actions">
 <?php if (!$kn_is_mailuser) { ?>
-				<a class="kn-pill" href="/display.php?frm_action=list&amp;frm_o_cname=smessage" title="<?= $kn_h($login->getKeywordUc('message_title')) ?>">
+				<a class="kn-pill" href="/display.php?<?= $kn_as_h ?>frm_action=list&amp;frm_o_cname=smessage" title="<?= $kn_h($login->getKeywordUc('message_title')) ?>">
 					<?= kn_nav_icon('mail') ?>
 					<span class="kn-pill-text"><?= $kn_h($login->getKeywordUc('message')) ?></span>
 <?php if ($kn_msg_unread > 0) { ?>
 					<span class="kn-badge"><?= (int)$kn_msg_unread ?></span>
 <?php } ?>
 				</a>
-				<a class="kn-pill" href="/display.php?frm_action=list&amp;frm_o_cname=ticket" title="<?= $kn_h($login->getKeywordUc('ticket_title')) ?>">
+				<a class="kn-pill" href="/display.php?<?= $kn_as_h ?>frm_action=list&amp;frm_o_cname=ticket" title="<?= $kn_h($login->getKeywordUc('ticket_title')) ?>">
 					<?= kn_nav_icon('task') ?>
 					<span class="kn-pill-text"><?= $kn_h($login->getKeywordUc('ticket')) ?></span>
 <?php if ((int)$kn_ticket_open > 0) { ?>
@@ -123,7 +136,7 @@ if (isset($ghtml->frm_o_o[0]['class']) && ($ghtml->frm_o_o[0]['class'] === 'clie
 							<span><?= $kn_h($login->isAdmin() ? 'Administrator' : ucfirst((string)$login->cttype)) ?></span>
 						</div>
 						<a href="javascript:void(0)" onclick="toggleVisibilityById('infomsg');"><?= kn_nav_icon('help') ?><?= $kn_h($login->getKeywordUc('help')) ?></a>
-						<a href="/lib/php/logout.php" data-kn-confirm="<?= $kn_h($login->getKeywordUc('is_want_logout')) ?>"><?= kn_nav_icon('logout') ?><?= $kn_h($login->getKeywordUc('logout')) ?></a>
+						<a href="<?= $kn_h($kn_logout) ?>" data-kn-confirm="<?= $kn_h($login->getKeywordUc('is_want_logout')) ?>"><?= kn_nav_icon('logout') ?><?= $kn_h($login->getKeywordUc('logout')) ?></a>
 					</div>
 				</details>
 			</div>

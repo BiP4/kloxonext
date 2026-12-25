@@ -747,6 +747,17 @@ function __ac_desc_list($object, $cname = null)
 
 	$alist = exec_class_method($rclass, "createListAlist", $object, $cname);
 
+	// KloxoNext - a list without tabs of its own (DNS records, ...) keeps those of its object,
+	// as the add and edit pages do
+	if (!$alist) {
+		$prlist = array();
+		$object->createShowPropertyList($prlist);
+
+		if (isset($prlist['property']) && (lx_count($prlist['property']) > 1)) {
+			$alist = $prlist['property'];
+		}
+	}
+
 	if ($alist) {
 		$ghtml->print_tab_block($alist);
 	}

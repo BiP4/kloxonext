@@ -26,9 +26,8 @@ $syncserver = $login->syncserver;
 $loginas = $login->nname;
 $clientid = $loginas;
 
-$consumedlogin = (isset($ghtml->frm_consumedlogin) && ($ghtml->frm_consumedlogin === 'true')) ? "frm_consumedlogin=true&" : "";
-
-$loginquery = "frm_o_o[0][class]=client&frm_o_o[0][nname]={$loginas}&";
+// "Login as" (no isset() here: the request variables come through __get, isset() is false)
+$consumedlogin = $ghtml->knLoginAsQuery();
 
 $clientquery = "";
 $clientquery2 = "";
@@ -71,7 +70,12 @@ $kn_k = function ($s) use ($login) {
 	return $login->getKeywordUc($s);
 };
 
-$kn_a = function ($q, $text) use (&$kn_html) {
+// every link stays in the "Login as" session (without the mark, the page is the administrator's)
+$kn_a = function ($q, $text) use (&$kn_html, $consumedlogin) {
+	if (($consumedlogin !== '') && (strpos($q, $consumedlogin) === false)) {
+		$q = $consumedlogin . $q;
+	}
+
 	$kn_html .= "<a href=\"/display.php?{$q}\">{$text}</a><br/>\n";
 };
 
@@ -118,21 +122,15 @@ $kn_srv = function ($title, $q, $prefix = null) use ($kn_a, $kn_other_server, $c
 // --- Home
 $kn_section($kn_k('home'), "/display.php?{$consumedlogin}frm_action=show");
 
-if (!$login->isAdmin()) {
-	if ($kn_client) {
-		$kn_a("frm_action=show&{$clientquery}", $clientid);
+// a reseller looking at a client (the way back from "Login as" is above the menu)
+if (!$login->isAdmin() && $kn_client) {
+	$kn_a("frm_action=show&{$clientquery}", $clientid);
 
-		if ($clientquery2 !== '') {
-			$kn_a("frm_action=show&{$clientquery}{$clientquery2}", $clientid2);
-		}
+	if ($clientquery2 !== '') {
+		$kn_a("frm_action=show&{$clientquery}{$clientquery2}", $clientid2);
 	}
 
-	if ($consumedlogin !== '') {
-		// no $consumedlogin here: this link ends it
-		$kn_a("frm_action=show&{$loginquery}", "{$loginas} (" . $kn_k('cancel') . ")");
-	} else {
-		$kn_a("frm_action=update&frm_subaction=dologin&{$clientquery}", $clientid);
-	}
+	$kn_a("frm_action=update&frm_subaction=dologin&{$clientquery}", $kn_k('login_as') . " {$clientid}");
 }
 
 $kn_end();
@@ -434,6 +432,6 @@ if (strpos($loginas, "@") === false) {
 ?>
 	<ul class="menuTemplate2">
 		<li><a title="<?= $kn_k('click_here_for') ?> <?= $kn_k('help') ?>" href="javascript://" onClick="toggleVisibilityById('infomsg');"><?= $kn_k('help') ?></a></li>
-		<li><a title="<?= $kn_k('click_here_for') ?> <?= $kn_k('logout') ?>" href="javascript:if (confirm('<?= $kn_k('is_want_logout') ?>')) { location = '/lib/php/logout.php'; }"><?= $kn_k('logout') ?></a></li>
+		<li><a title="<?= $kn_k('click_here_for') ?> <?= $kn_k('logout') ?>" href="javascript:if (confirm('<?= $kn_k('is_want_logout') ?>')) { location = '/lib/php/logout.php<?= ($consumedlogin !== '') ? '?frm_consumedlogin=true' : '' ?>'; }"><?= $kn_k('logout') ?></a></li>
 	</ul>
 </div>
