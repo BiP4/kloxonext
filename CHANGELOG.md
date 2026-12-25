@@ -2,7 +2,7 @@
 
 All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCommunity/kloxo).
 
-## 2026-12-24 (after 9.1.0)
+## 2026-12-25 - version 9.1.1
 
 ### Security
 - Jailed shell (Client > Shell Access > `/usr/bin/lxjailshell`): the client could see the

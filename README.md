@@ -54,7 +54,7 @@ the KloxoNext package - from a GitHub release (built by `.github/workflows/rpm.y
 `v*` tag, `el9` and `el10`) or built locally with `bash rpm/build-rpm.sh`:
 
 ```bash
-dnf install https://github.com/BiP4/kloxonext/releases/download/v9.1.0/kloxonext-9.1.0-1.el9.noarch.rpm
+dnf install https://github.com/BiP4/kloxonext/releases/download/v9.1.1/kloxonext-9.1.1-1.el9.noarch.rpm
 journalctl -fu kloxonext-setup        # the migration runs once dnf has finished
 ```
 
@@ -125,9 +125,31 @@ sh /script/upcp        # pulls the configured git repository and runs cleanup
 ```
 
 The repository is recorded in `/usr/local/lxlabs/kloxo/etc/conf/update-source.conf`.
-A server installed from the RPM package is updated with `dnf upgrade kloxonext` (the package
-runs cleanup once dnf has finished). `sh /script/cleanup` can be run at any time: it rewrites
+A server installed from the RPM package is updated with `dnf install <the RPM of the new
+release>` (the package runs cleanup once dnf has finished). `sh /script/cleanup` can be run at any time: it rewrites
 the configuration of every domain and service from the panel database.
+
+## Building the RPM
+
+On AlmaLinux / Rocky Linux 9 or 10 (the package is made for the version it is built on):
+
+```bash
+dnf install git rpm-build tar gzip
+git clone https://github.com/BiP4/kloxonext.git
+cd kloxonext
+bash rpm/build-rpm.sh                 # rpm/RPMS/kloxonext-<version>-<release>.el9.noarch.rpm
+```
+
+On any other system with docker (Windows: Git Bash) the same script builds the `el9` package in
+an `almalinux:9` container. It packs the tracked files as they are now, uncommitted changes
+included; new files must be added first (`git add`).
+
+A new version:
+
+1. `kloxo/bin/kloxoversion`: `<version>-<release>` (`--release=N` changes only the release);
+2. `%changelog` of `rpm/kloxonext.spec` and `CHANGELOG.md`: what changed;
+3. commit, push, then `git tag -a v<version> -m "KloxoNext <version>"` and
+   `git push origin v<version>`: GitHub builds `el9` and `el10` and attaches them to the release.
 
 ## Interface
 

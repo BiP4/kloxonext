@@ -5,7 +5,7 @@
 #    PHP, mail (qmail-toaster -> Postfix + Dovecot), configurations, third-party apps.
 #    On a KloxoNext server it is an update (cleanup); on a new server it installs.
 #
-#    Build: bash rpm/build-rpm.sh   (rpm/RPMS/noarch/kloxonext-<version>.noarch.rpm)
+#    Build: bash rpm/build-rpm.sh   (rpm/RPMS/kloxonext-<version>-<release>.<dist>.noarch.rpm)
 
 %global kloxopath /usr/local/lxlabs/kloxo
 
@@ -47,7 +47,9 @@ Requires(pre):  shadow-utils
 %description
 KloxoNext is a web hosting control panel based on Kloxo Next Generation, rebuilt for
 current distributions: PHP 8 panel, native PHP packages for the websites, nginx / Apache,
-BIND, Postfix + Dovecot (SpamAssassin / Bogofilter, OpenDKIM), Pure-FTPd, MariaDB.
+BIND (DNSSEC), Postfix + Dovecot (SpamAssassin / Bogofilter, OpenDKIM), Pure-FTPd,
+MariaDB, optional PostgreSQL. Dedicated IPv4 / IPv6 addresses per client, Let's Encrypt
+certificates for the websites, mail.<domain> and the panel, jailed shell for the clients.
 
 Installed over Kloxo Next Generation it migrates the server (sh /script/kloxong-migrate).
 
@@ -136,6 +138,21 @@ exit 0
 /script
 
 %changelog
+* Fri Dec 25 2026 KloxoNext <noreply@github.com> - 9.1.1-1
+- Security: jailed shell (Shell Access, /usr/bin/lxjailshell) really locks the client into
+  its home directory over SSH, SFTP and the panel terminal; saving the SSH Configuration page
+  removed the rule and the client saw the whole system. The rule is put back after every save
+  and by cleanup; without it these clients are refused. Existing jailed clients are repaired
+- Security: a jail that cannot be set is reported and leaves the account without a shell
+- Panel: Login as stays in the account of the client in the sidebar, top bar, database pages,
+  file permissions / ownership and redirects; the sidebar shows the client and the way back
+- Panel: https://<domain>:<panel port> served with the SSL certificate of the domain (SNI)
+- DNS: the DNS Records list and the page of a record keep the tabs of the zone
+- Webmail: SnappyMail no longer fails with "Can't connect to host ssl://127.0.0.1:993" after
+  an update; its previous copy is hidden and not offered as a webmail application
+- SSH Configuration on Ubuntu: path of sftp-server fixed
+- Tested on AlmaLinux 9, AlmaLinux 10 and Ubuntu 26.04
+
 * Thu Dec 24 2026 KloxoNext <noreply@github.com> - 9.1.0-1
 - Mail: mail.<domain> and <domain> served with the SSL certificate of the domain on
   25/465/587/110/143/993/995 (TLS SNI: Postfix tls_server_sni_maps, Dovecot local_name),

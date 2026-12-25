@@ -5,7 +5,7 @@
 #    The sources are the git tree (committed files plus uncommitted changes of tracked
 #    files); the version comes from kloxo/bin/kloxoversion ("9.0.0-1").
 #    rpmbuild runs here when installed, otherwise in an almalinux:9 container (docker).
-#    Result: rpm/RPMS/noarch/kloxonext-<version>-<release>.el9.noarch.rpm
+#    Result: rpm/RPMS/kloxonext-<version>-<release>.el9.noarch.rpm
 #
 
 set -e -o pipefail
