@@ -203,21 +203,29 @@ ok('not another class', 'missing_permission' in old('admin', full, action='updat
 ok('not another account name', old('apitone', full, action='simplelist', resource='client')['return'] == 'error')
 ok('delete', old('admin', full, action='delete', **c)['return'] == 'success' and sql("select count(*) from client where nname='apitold'") == '0')
 
-print('- old API, password')
-if PASS:
-    cli('legacy', 'password')
-    ok('accepted', old('admin', PASS, action='simplelist', resource='client')['return'] == 'success', old('admin', PASS, action='simplelist', resource='client'))
-    ok('unknown class', old('admin', PASS, action='delete', **{'class': 'Exception', 'name': 'x'})['message'] == '__error_unknown_class')
-    cli('legacy', 'token')
-    ok('refused with "tokens only"', old('admin', PASS, action='simplelist', resource='client')['message'] == '__error_use_an_api_token_as_password')
-    ok('  a token still works', old('admin', full, action='simplelist', resource='client')['return'] == 'success')
+print('- old API, never with a password')
+settings = K + '/etc/conf/api/settings.json'
+use = '__error_use_an_api_token_as_password'
+for text in (None, '{"legacy":"password"}', '{"legacy":"token"}'):
+    if text is None:
+        os.path.exists(settings) and os.unlink(settings)
+    else:
+        open(settings, 'w').write(text)
+    o = [old('admin', p, action='simplelist', resource='client')['message'] for p in (PASS, 'wrong1', '')]
+    ok('passwords refused, right or wrong; settings: %s' % text, o == [use] * 3, o)
+    ok('  a token works', old('admin', full, action='simplelist', resource='client')['return'] == 'success')
+ok('refused through every address of the old API', all(use in http('POST', URL + p, urllib.parse.urlencode({'login-class': c, 'login-name': 'admin',
+   'login-password': PASS, 'output-type': 'json', 'action': 'simplelist', 'resource': 'client'}).encode())[1]
+   for p in ('/webcommand.php', '/bin/webcommand.php', '/lbin/webcommand.php', '/api/index.php') for c in ('client', 'auxiliary')))
+ok('password mode cannot be set', 'password' not in cli('legacy', 'password') and json.load(open(settings))['legacy'] == 'token')
+ok('unknown class', old('admin', full, action='add', **{'class': 'domain', 'name': 'x.test', 'parent-class': 'Exception', 'parent-name': 'x'})['message'] == '__error_unknown_class')
 cli('legacy', 'off')
-ok('refused when off', old('admin', full, action='simplelist', resource='client')['return'] == 'error')
-cli('legacy', 'password')
+ok('refused when off', old('admin', full, action='simplelist', resource='client')['message'] == '__error_old_api_is_disabled')
+cli('legacy', 'token')
 unlock()
 for i in range(10):
-    old('admin', 'wrong%d' % i, action='simplelist', resource='client')
-ok('10 wrong passwords: locked', old('admin', PASS, action='simplelist', resource='client')['message'] == '__error_too_many_attempts')
+    old('admin', 'kn_%012x_%048x' % (i, i), action='simplelist', resource='client')
+ok('10 wrong tokens: locked', old('admin', full, action='simplelist', resource='client')['message'] == '__error_too_many_attempts')
 ok('  the new API too', err(api(full, 'GET', '/ping')) == (429, 'too_many_attempts'))
 unlock()
 

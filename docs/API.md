@@ -130,17 +130,13 @@ works. Nothing has to be installed:
 - **Password**: the token
 - **Port**: 7777, with SSL turned on
 
-*Security > API Access > Settings* sets what `webcommand.php` accepts:
+The password of an account is not accepted, on any server. A module that still has one gets
+`__error_use_an_api_token_as_password` and changes nothing: put a token in its password field.
 
-| Setting | Meaning |
-|---|---|
-| Tokens and account passwords | servers that existed before the tokens, so nothing stops working |
-| Tokens only | new servers. Choose it when no module uses an account password any more |
-| Off | only the REST API |
+When no program uses the old API, turn it off in *Security > API Access > Settings* or with
+`sh /script/kn-api legacy off`.
 
-`sh /script/kn-api legacy [password|token|off]` does the same.
-
-With a token, `webcommand.php` accepts:
+`webcommand.php` accepts:
 
 | Request | Permission |
 |---|---|
@@ -151,8 +147,8 @@ With a token, `webcommand.php` accepts:
 | `action=update`, `class=client`, `subaction=enable`, `disable`, `toggle_status`, `change_plan`, `password`, `information`, `limit` | `accounts:write` |
 | `action=delete`, `class=client` / `domain` | `accounts:delete` / `domains:write` |
 
-Differences from the older versions: `getproperty` no longer returns passwords, and ten failed logins
-block the address for ten minutes.
+Differences from the older versions: only tokens are accepted, auxiliary logins do not work,
+`getproperty` no longer returns passwords, and ten wrong tokens block the address for ten minutes.
 
 ```bash
 curl https://panel.example.com:7777/webcommand.php \
@@ -299,7 +295,8 @@ try {
 
 - Only a SHA-256 hash of a token is stored, in files that only root reads.
 - Requests over `http://` are refused, except from the server itself.
-- Ten failed logins from an address in ten minutes block it until the ten minutes are over.
+- Neither API accepts the password of an account.
+- Ten wrong tokens from an address in ten minutes block it until the ten minutes are over.
 - A token may send 300 requests a minute.
 - Every request is in *Security > API Access > Activity* and in `/usr/local/lxlabs/kloxo/log/api.log`:
   date, address, token, request and result, never passwords or tokens.

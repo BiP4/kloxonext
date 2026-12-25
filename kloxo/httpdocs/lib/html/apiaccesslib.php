@@ -270,8 +270,8 @@ class apiaccess extends lxclass
 ?>
 	<?= clamav::form('legacy', 'kn-av-card kn-av-form') ?>
 		<h3>Old API (webcommand.php)</h3>
-		<label for="kn_av_legacy">What it accepts<?= clamav::select('legacy', $mode, KnApi::$legacyModes) ?>
-			<span>With "Tokens only" the older modules keep working once a token is put in their password field. Choose it as soon as none of them uses an account password.</span></label>
+		<label for="kn_av_legacy">State<?= clamav::select('legacy', $mode, KnApi::$legacyModes) ?>
+			<span>The older modules work with a token in their password field; the password of an account is never accepted. Turn it off when no program uses it.</span></label>
 		<div><button type="submit" class="kn-av-btn primary">Save</button></div>
 	</form>
 <?php

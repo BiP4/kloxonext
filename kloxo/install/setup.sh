@@ -324,12 +324,6 @@ if [[ -n "${OPT_PGSQL}" ]] ; then
 	sh /script/pgsql-setup install || echo "- PostgreSQL not installed: Admin > Server > PostgreSQL Server"
 fi
 
-# a new server has no old integrations: tokens instead of the account passwords. A migrated one
-# (or this script run again) keeps accepting passwords, or its billing platform would stop working
-if [[ "${installtype}" == "master" ]] && [[ -z "${OPT_MIGRATE}" ]] ; then
-	sh /script/kn-api legacy token --if-new
-fi
-
 if [[ -n "${OPT_CLAMAV}" ]] ; then
 	step "Install the antivirus (--with-clamav)"
 	sh /script/kn-clamav install || echo "- Antivirus not installed: Admin > Security > Antivirus"

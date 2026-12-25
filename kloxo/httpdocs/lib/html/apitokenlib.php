@@ -12,7 +12,7 @@
 //
 // Storage (root only, never part of the repository or of updates):
 //   etc/conf/api/tokens/<id>.json, <id>.last    the tokens and their last use
-//   etc/conf/api/settings.json                  {"legacy": "password|token|off"}
+//   etc/conf/api/settings.json                  {"legacy": "token|off"}
 //   /var/lib/kloxo-api/                         counters, one-time login links
 
 class KnApi
@@ -39,8 +39,7 @@ class KnApi
 	);
 
 	static $legacyModes = array(
-		'password' => 'Tokens and account passwords',
-		'token' => 'Tokens only',
+		'token' => 'On, with tokens',
 		'off' => 'Off: only the new API (/api/v1/)',
 	);
 
@@ -125,8 +124,7 @@ class KnApi
 	{
 		$s = self::load(self::DIR . '/settings.json');
 
-		// no file: a server from before the tokens, its integrations use the password
-		return (isset($s['legacy']) && isset(self::$legacyModes[$s['legacy']])) ? $s['legacy'] : 'password';
+		return (isset($s['legacy']) && ($s['legacy'] === 'off')) ? 'off' : 'token';
 	}
 
 	static function setLegacyMode($mode)

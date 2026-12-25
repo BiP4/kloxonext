@@ -30,16 +30,12 @@ function webcommand_log_entry($opt, $status, $error = '')
 
 /**
  * KloxoNext - who sends the web command: sets $login or refuses.
- * login-password is an API token (lib/html/apitokenlib.php) or, when the administrator still
- * allows it, the password of the account.
+ * login-password must be an API token (lib/html/apitokenlib.php); the password of an account is
+ * never accepted, on any server.
  */
 function webcommand_login(&$opt)
 {
-	global $login;
-
-	$mode = KnApi::legacyMode();
-
-	if ($mode === 'off') {
+	if (KnApi::legacyMode() === 'off') {
 		webcommand_refuse($opt, "__error_old_api_is_disabled");
 	}
 
@@ -49,78 +45,37 @@ function webcommand_login(&$opt)
 		}
 	}
 
-	$class = $opt['login-class'];
-
-	if ($class !== 'client' && $class !== 'auxiliary') {
-		webcommand_refuse($opt, "__error_only_clients_and_auxiliary_allowed_to_login");
-	}
-
-	if (KnApi::isToken($opt['login-password'])) {
-		if (!KnApi::isHttps() && !KnApi::isLocal(KnApi::ip())) {
-			webcommand_refuse($opt, "__error_https_required");
-		}
-
-		list($t, , $slug) = KnApi::authenticate($opt['login-password']);
-
-		if (!$t) {
-			webcommand_refuse($opt, ($slug === 'invalid_token') ? "_error_login_error" : "__error_{$slug}", $slug);
-		}
-
-		$opt['__token'] = $t['id'];
-
-		if (($class !== 'client') || ($t['owner'] !== $opt['login-name']) || !KnApi::loginAs($t)) {
-			webcommand_refuse($opt, "_error_login_error", 'token_of_another_account_or_account_disabled');
-		}
-
-		$scope = KnApi::legacyScope($opt);
-
-		if (!$scope || !KnApi::can($t, $scope)) {
-			webcommand_refuse($opt, "__error_missing_permission" . ($scope ? "_{$scope}" : ''));
-		}
-
-		foreach (array('name', 'nname') as $k) {
-			if (isset($opt[$k]) && !KnApi::targetOk($opt[$k], $t['owner'])) {
-				webcommand_refuse($opt, "__error_not_with_a_token", 'the_account_of_the_token_or_an_invalid_name');
-			}
-		}
-
-		return;
-	}
-
-	if ($mode !== 'password') {
+	// not even checked: the answer does not tell whether the password is right
+	if (!KnApi::isToken($opt['login-password'])) {
 		webcommand_refuse($opt, "__error_use_an_api_token_as_password");
 	}
 
-	if (KnApi::locked()) {
-		webcommand_refuse($opt, "__error_too_many_attempts");
+	if (!KnApi::isHttps() && !KnApi::isLocal(KnApi::ip())) {
+		webcommand_refuse($opt, "__error_https_required");
 	}
 
-	if (!check_raw_password($class, $opt['login-name'], $opt['login-password'])) {
-		KnApi::fail();
-		webcommand_refuse($opt, "_error_login_error");
+	list($t, , $slug) = KnApi::authenticate($opt['login-password']);
+
+	if (!$t) {
+		webcommand_refuse($opt, ($slug === 'invalid_token') ? "_error_login_error" : "__error_{$slug}", $slug);
 	}
 
-	if (check_disable_admin($opt['login-name'])) {
-		webcommand_refuse($opt, "_error_login_error", 'admin_is_disabled');
+	$opt['__token'] = $t['id'];
+
+	if (($opt['login-class'] !== 'client') || ($t['owner'] !== $opt['login-name']) || !KnApi::loginAs($t)) {
+		webcommand_refuse($opt, "_error_login_error", 'token_of_another_account_or_account_disabled');
 	}
 
-	$object = kn_new_account_object($class, null, 'localhost', $opt['login-name']);
-	$object->get();
+	$scope = KnApi::legacyScope($opt);
 
-	if ($object->dbaction === 'add') {
-		webcommand_refuse($opt, "__error_login_error\n");
+	if (!$scope || !KnApi::can($t, $scope)) {
+		webcommand_refuse($opt, "__error_missing_permission" . ($scope ? "_{$scope}" : ''));
 	}
 
-	if ($class === 'auxiliary') {
-		$login = $object->getParentO();
-		$login->__auxiliary_object = $object;
-	} else {
-		$login = $object;
-	}
-
-	// the same address lists as the login page (Security > Panel Allowed / Blocked Logins)
-	if (!$login->isAllowed() || $login->isBlocked()) {
-		webcommand_refuse($opt, "_error_login_error", 'address_not_allowed_for_this_account');
+	foreach (array('name', 'nname') as $k) {
+		if (isset($opt[$k]) && !KnApi::targetOk($opt[$k], $t['owner'])) {
+			webcommand_refuse($opt, "__error_not_with_a_token", 'the_account_of_the_token_or_an_invalid_name');
+		}
 	}
 }
 

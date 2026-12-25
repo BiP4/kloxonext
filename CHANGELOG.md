@@ -11,13 +11,14 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
 - New REST API (JSON) at `/api/v1/`: accounts, plans, domains, usage, one-time login links.
   Documentation: [docs/API.md](docs/API.md), [docs/openapi.yaml](docs/openapi.yaml).
 - Modules for WHMCS 8 and FOSSBilling 0.8, in `integrations/`.
-- Old API (`webcommand.php`): takes a token instead of the password, so the older Kloxo modules
-  keep working. *Settings* limits it to tokens (the default on new servers) or turns it off.
+- Old API (`webcommand.php`): **accepts only tokens, on new and existing servers.** After the update
+  a billing platform that logs in with the password of an account gets
+  `__error_use_an_api_token_as_password` until a token is put in its password field. *Settings*
+  can also turn the old API off.
 - Old API, security: every request, with the passwords in it, was written to `log/web_command`
   (and to the web server log for GET requests); the passwords are now removed from that file and
-  no longer logged. **Change the password of an account that was used with the old API.** Failed
-  logins are limited, the allowed / blocked addresses of the account apply, and passwords can no
-  longer be read with `getproperty`.
+  no longer logged. **Change the password of an account that was used with the old API.** Passwords
+  can no longer be read with `getproperty`.
 - Changing the plan of a client failed (`quota_exceeded`, `parent_does_not_have_permission_for`)
   when the plan had a limit that the administrator account did not have, e.g. inodes.
 - Passwords may also contain `(`, `)` and `+`.

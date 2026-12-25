@@ -297,7 +297,8 @@ made in *Security > API Access* (or `sh /script/kn-api create`). A token has its
 allowed addresses and expiry date, and is revoked with a click. **[Documentation](docs/API.md)**
 
 - **WHMCS** and **FOSSBilling**: modules in [`integrations`](integrations).
-- **Older Kloxo / LxAdmin modules**: they keep working; put a token in their password field.
+- **Older Kloxo / LxAdmin modules**: they work with a token in their password field; the password of an account
+  is no longer accepted.
 - **Anything else**: REST API with JSON at `/api/v1/`, described in [`docs/openapi.yaml`](docs/openapi.yaml).
 
 ## Security

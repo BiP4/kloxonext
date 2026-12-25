@@ -7,7 +7,7 @@
 #      sh /script/kn-api create --name=WHMCS [--account=admin] [--permissions=accounts:read,...|all]
 #                               [--ip=203.0.113.5,2001:db8::/64] [--days=365]
 #      sh /script/kn-api revoke <id>
-#      sh /script/kn-api legacy [password|token|off]    what the old webcommand.php accepts
+#      sh /script/kn-api legacy [token|off]    the old webcommand.php: with tokens, or off
 
 . /script/directory
 exec lxphp.exe ../bin/api/kn_api.php "$@"
