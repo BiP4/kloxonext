@@ -62,12 +62,17 @@ if [ ${RETVAL} -eq 0 ] ; then
 				*) src="${maindom}${i}" ;;
 			esac
 
-			## KloxoNext - a linked certificate is a link to the files of another domain: replace it, do not write through it
-			cp -f --remove-destination ${certdir}/${src} ${sslpath}/${maindom}${i}
+			cp -f --remove-destination ${certdir}/${src} ${sslpath}/${maindom}${i}.new
 			echo "[$(date)] Copy '${certdir}/${src}' to '${sslpath}/${maindom}${i}'" >> ${logdir}/acme.sh.log
 		done
 
-		chmod 600 ${sslpath}/${maindom}.key ${sslpath}/${maindom}.pem
+		chmod 600 ${sslpath}/${maindom}.key.new ${sslpath}/${maindom}.pem.new
+
+		## KloxoNext - all at once: a web server that starts now needs a key and a certificate that match.
+		## A linked certificate is a link to the files of another domain: mv replaces it, does not write through it
+		for i in .ca .crt .key .pem ; do
+			mv -f ${sslpath}/${maindom}${i}.new ${sslpath}/${maindom}${i}
+		done
 	fi
 fi
 

@@ -383,17 +383,24 @@ class SslCert extends Lxdb
 			exec("'rm' -rf {$acpath}/{$name} {$acpath}/{$name}_ecc");
 			exec("'rm' -rf {$lepath}/live/{$name} {$lepath}/archive/{$name} {$lepath}/renewal/{$name}");
 
+			KnSsl::withdraw($name);
+
 			// one by one: {a,b} of bash means nothing to the sh of Ubuntu
-			foreach (array('.ca', '.crt', '.csr', '.key', '_acme.sh') as $k) {
+			foreach (array('.ca', '.crt', '.csr', '.key', '.pem', '_acme.sh') as $k) {
 				@unlink("{$spath}/{$name}{$k}");
 			}
 
 			KnSsl::forget($name);
 			exec("'rm' -rf {$stpath}/{$name}");
 
-			lxshell_return("sh", "/script/fixweb", "--domain={$name}");
-			// only now: without the file named in its configuration the web server does not start
-			@unlink("{$spath}/{$name}.pem");
+			// a customized template that does not know about withdraw()
+			foreach ((array)glob("/opt/configs/*/conf/domains/{$name}.conf") as $f) {
+				if (strpos((string)@file_get_contents($f), "{$spath}/{$name}.") !== false) {
+					lxshell_return("sh", "/script/fixweb", "--domain={$name}");
+					break;
+				}
+			}
+
 			createRestartFile("restart-web");
 
 			// mail.<domain> back to the certificate of the server

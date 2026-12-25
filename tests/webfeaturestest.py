@@ -32,7 +32,8 @@ def page(c):
     q = 'frm_o_o[0][class]=domain&frm_o_o[0][nname]=%s&frm_o_o[1][class]=web&frm_action=updateform&frm_subaction=webfeatures' % DOM
     return c.get('/display.php?' + urllib.parse.quote(q, safe='=&'))[1]
 def form(t):
-    d = {'web_selected': 'back-end', 'php_selected': '--PHP Used--'}
+    # like a browser, only what the form has: web_selected is there only with a proxy
+    d = {k: v for k, v in (('web_selected', 'back-end'), ('php_selected', '--PHP Used--')) if 'frm_web_c_' + k in t}
     for k in ('general_header', 'https_header'):
         d[k] = html.unescape(re.search(r'name="frm_web_c_%s"[^>]*>(.*?)</textarea>' % k, t, re.S).group(1)).strip()
     for k in ('static_files_expire', 'time_out', 'microcache_time', 'microcache_insert_into'):
@@ -40,7 +41,9 @@ def form(t):
     return d
 def save(c, **kw):
     """the form as the browser sends it; returns the error shown or ''"""
-    t = page(c); d = form(t); d.update(kw)
+    t = page(c); d = form(t)
+    if 'web_selected' not in d and kw.get('web_selected') in ('front-end', 'back-end'): del kw['web_selected']   # no proxy here
+    d.update(kw)
     p = {'frm_web_c_' + k: v.replace('\r', '').replace('\n', '\r\n') for k, v in d.items() if v is not None}
     p.update({'frm_token': re.findall(r"name='frm_token' value='(\w+)'", t)[-1], 'frm_o_o[0][class]': 'domain', 'frm_o_o[0][nname]': DOM, 'frm_o_o[1][class]': 'web',
               'frm_web_c_disable_pagespeed_aaa_checkname': 'off', 'frm_action': 'update', 'frm_subaction': 'webfeatures', 'frm_change': 'update'})
@@ -71,7 +74,9 @@ def ok(name, cond, info=''):
 
 def fixweb(): return sh('sh', '/script/fixweb', '--domain=' + DOM)
 def confs(): return ''.join(open(f, errors='replace').read() for f in glob.glob('/opt/configs/*/conf/*/%s.conf' % DOM))
-def good(): return [x for x in (sh('nginx', '-t'), sh('httpd', '-t')) if x[0]]
+# Ubuntu: apache2 with the configuration folder of httpd, as in its systemd unit
+APACHE = ['httpd', '-t'] if shutil.which('httpd') else ['apache2', '-d', '/etc/httpd', '-f', '/etc/httpd/conf/httpd.conf', '-C', 'PidFile /run/httpd/httpd.pid', '-t']
+def good(): return [x for x in (sh('nginx', '-t'), sh(*APACHE)) if x[0]]
 
 
 def setdb(**kw):
@@ -96,6 +101,8 @@ try:
 
     print('- normal values, saved by the client')
     d = form(page(c))
+    proxy, hiawatha = 'web_selected' in d, os.path.exists('/opt/configs/hiawatha/conf/domains/%s.conf' % DOM)
+    if not (proxy and hiawatha): print('  (proxy: %s, hiawatha: %s: what needs them is not tested)' % (proxy, hiawatha))
     ok('the form has the defaults', d['general_header'] == DEF and d['time_out'] == '300' and d['microcache_insert_into'] == '/index.php', d)
     base = confs()
     ok('defaults saved', save(c) == '' and confs() == base and not good(), good())
@@ -104,7 +111,7 @@ try:
     ok('CSP, HSTS and the others saved', e == '', e)
     ok('  as clean lines in the database', db('general_header').split('\\n')[1:3] == ['Referrer-Policy "strict-origin"', 'Permissions-Policy "geolocation=(), camera=(self)"'], db('general_header'))
     n, a, l = conf('nginx'), conf('apache'), conf('lighttpd')
-    ok('  in nginx', all(x in n for x in ('add_header Content-Security-Policy "%s";' % CSP, 'add_header Strict-Transport-Security "%s";' % HSTS, 'proxy_read_timeout 600s;', 'proxy_cache_valid 200 30s;', 'expires 30d;')))
+    ok('  in nginx', all(x in n for x in ('add_header Content-Security-Policy "%s";' % CSP, 'add_header Strict-Transport-Security "%s";' % HSTS, 'expires 30d;') + (('proxy_read_timeout 600s;', 'proxy_cache_valid 200 30s;') if proxy else ('fastcgi_read_timeout 600s;',))))
     ok('  in apache', all(x in a for x in ('Header always set Content-Security-Policy "%s"\n' % CSP, 'timeout=600', 'plus 30 days')))
     ok('  in lighttpd', '"Permissions-Policy" => "geolocation=(), camera=(self)"' in l and 'var.timeout = "600"' in l)
     ok('  nginx -t, httpd -t', not good(), good())
@@ -172,7 +179,7 @@ try:
     open(p, 'w').write('<?php echo 1;\n'); shutil.chown(p, USER, USER)
     setdb(**NONE)
     fixweb()
-    ok('the one of the site is, once', open(p).read() == '<?php header("X-Hiawatha-Cache: 5"); ?>\n<?php echo 1;\n' and shutil._get_uid(USER) == os.stat(p).st_uid, open(p).read())
+    ok('the one of the site is, once', not hiawatha or open(p).read() == '<?php header("X-Hiawatha-Cache: 5"); ?>\n<?php echo 1;\n' and shutil._get_uid(USER) == os.stat(p).st_uid, open(p).read())
     setdb(microcache_time='-1')
     fixweb()
     ok('and not with -1', open(p).read() == '<?php echo 1;\n', open(p).read())

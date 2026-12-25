@@ -2,7 +2,7 @@
 
 All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCommunity/kloxo).
 
-## Not released yet
+## 2026-12-26 - version 9.2.0
 
 ### API
 - API tokens (*Security > API Access*, `sh /script/kn-api`) for the administrator and resellers:
@@ -35,6 +35,8 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
 - Only the administrator can make a certificate the one of the panel.
 - Certificates with elliptic curve keys (`ec-256`, `ec-384`) were issued but not installed.
 - A failed request shows the reason given by Let's Encrypt.
+- Deleting a certificate could leave all sites down for a few seconds: its files were removed before
+  the configuration of the site stopped using them.
 
 ### Web server
 - **Security: a client could run commands as root, and read files of the server or stop nginx and

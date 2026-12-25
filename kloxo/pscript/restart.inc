@@ -87,6 +87,15 @@ else
 						fi
 					fi
 
+					## KloxoNext - it did not start: a site was deleted while it read the configuration
+					if [ "${item}" == "nginx" ] ; then
+						for try in 1 2 3 ; do
+							[ "$(pgrep -x nginx)" != "" ] && break
+							sleep 1
+							service nginx start
+						done
+					fi
+
 					echo "-------------------------------------------------------------------"
 			else
 				if [ "$(pgrep ^${item})" != "" ] ; then

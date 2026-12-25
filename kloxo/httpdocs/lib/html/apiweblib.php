@@ -118,6 +118,23 @@ class KnSsl
 		return ($f && flock($f, LOCK_EX | LOCK_NB)) ? $f : null;
 	}
 
+	/** for the templates of the web servers: the site has files of its own (and they are not about to go, see withdraw) */
+	static function usable($domain)
+	{
+		return file_exists(self::FILES . "/{$domain}.key") && (getenv('KN_SSL_GONE') !== (string)$domain);
+	}
+
+	/**
+	 * Before the files of a certificate are deleted: the configuration of the site without them.
+	 * A web server that starts while a file named in its configuration is missing stays down.
+	 */
+	static function withdraw($domain)
+	{
+		putenv("KN_SSL_GONE={$domain}");
+		lxshell_return('sh', '/script/fixweb', "--domain={$domain}");
+		putenv('KN_SSL_GONE');
+	}
+
 	/** the last request for a domain of this account, or null */
 	static function request($domain, $owner)
 	{

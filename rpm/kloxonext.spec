@@ -51,7 +51,7 @@ BIND (DNSSEC), Postfix + Dovecot (SpamAssassin / Bogofilter, OpenDKIM), Pure-FTP
 MariaDB, optional PostgreSQL. Dedicated IPv4 / IPv6 addresses per client, Let's Encrypt
 certificates for the websites, mail.<domain> and the panel, jailed shell for the clients.
 Optional antivirus (ClamAV) for the files of the accounts and the mail, with quarantine and
-alerts in the panel.
+alerts in the panel. REST API with tokens, and modules for WHMCS and FOSSBilling.
 
 Installed over Kloxo Next Generation it migrates the server (sh /script/kloxong-migrate).
 
@@ -140,6 +140,23 @@ exit 0
 /script
 
 %changelog
+* Sat Dec 26 2026 KloxoNext <noreply@github.com> - 9.2.0-1
+- Security: a client could run commands as root through the forms of the SSL certificates and
+  through the fields of Web Features. They are checked now. Update servers with clients you do
+  not know, then run once: sh /script/fixweb
+- Security: certificates only for names of domains of the same account; private keys readable
+  only by root; the old API no longer writes passwords in its log
+- API: tokens (Security > API Access, sh /script/kn-api) for the administrator and resellers,
+  with permissions, allowed addresses, expiry date and a list of the last requests
+- API: REST API at /api/v1/ for accounts, plans, domains, PHP versions, Let's Encrypt
+  certificates, usage and login links; modules for WHMCS 8 and FOSSBilling 0.8
+- API: the old one (webcommand.php) accepts only tokens. A billing platform that logs in with
+  the password of an account needs a token in its password field after this update
+- SSL: certificates with elliptic curve keys are installed; a failed request shows the reason
+- Web server: a running nginx is not stopped for a configuration it cannot start with; the
+  first site of an account no longer answers 503 for PHP pages
+- Accounts: a deleted account no longer leaves its system user when its PHP was still running
+
 * Fri Dec 25 2026 KloxoNext <noreply@github.com> - 9.1.2-1
 - Antivirus (optional, installed from Security > Antivirus or setup.sh --with-clamav, needs
   2 GB of RAM + swap): ClamAV scans every file as soon as it is written in the accounts, every
