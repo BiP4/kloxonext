@@ -37,9 +37,18 @@ Options (passed through to `kloxo/install/setup.sh`):
 
 The panel listens on `https://<server>:7777` and `http://<server>:7778`.
 
-Or from the RPM package (AlmaLinux / Rocky 9 and 10): `dnf install <kloxonext rpm>` on a new
-server installs KloxoNext once dnf has finished (`journalctl -fu kloxonext-setup`; the admin
-password is in `/var/log/kloxonext-setup.log`).
+Or from the RPM package (AlmaLinux / Rocky 9 and 10), out of the
+[COPR repository](https://copr.fedorainfracloud.org/coprs/kloxong/kloxonext/):
+
+```bash
+dnf install dnf-plugins-core
+dnf copr enable kloxong/kloxonext
+dnf install kloxonext
+journalctl -fu kloxonext-setup        # the installation runs once dnf has finished
+```
+
+The admin password is in `/var/log/kloxonext-setup.log`. On a server with Kloxo 8.x this starts the
+migration described below: make a backup first. The packages are also attached to the GitHub releases.
 
 The installer opens the ports of the services it sets up in the server firewall and switches
 it on (firewalld on AlmaLinux/Rocky, ufw on Ubuntu, CSF when installed): web 80/443, FTP 20/21
@@ -51,7 +60,8 @@ A provider firewall / security group must allow the same ports.
 ## Upgrading a Kloxo Next Generation server
 
 A server running Kloxo Next Generation 8.x on AlmaLinux / Rocky Linux 9 or 10 is upgraded with
-the KloxoNext package - from a GitHub release (built by `.github/workflows/rpm.yml` for every
+the KloxoNext package - from the COPR repository (as above; once it is enabled, a plain `dnf update`
+starts the migration too), from a GitHub release (built by `.github/workflows/rpm.yml` for every
 `v*` tag, `el9` and `el10`) or built locally with `bash rpm/build-rpm.sh`:
 
 ```bash
@@ -126,8 +136,8 @@ sh /script/upcp        # pulls the configured git repository and runs cleanup
 ```
 
 The repository is recorded in `/usr/local/lxlabs/kloxo/etc/conf/update-source.conf`.
-A server installed from the RPM package is updated with `dnf install <the RPM of the new
-release>` (the package runs cleanup once dnf has finished). `sh /script/cleanup` can be run at any time: it rewrites
+A server installed from COPR is updated with `dnf update kloxonext`, one installed from a
+downloaded RPM with `dnf install <the RPM of the new release>` (the package runs cleanup once dnf has finished). `sh /script/cleanup` can be run at any time: it rewrites
 the configuration of every domain and service from the panel database.
 
 ## Building the RPM
