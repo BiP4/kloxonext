@@ -55,7 +55,7 @@ the KloxoNext package - from a GitHub release (built by `.github/workflows/rpm.y
 `v*` tag, `el9` and `el10`) or built locally with `bash rpm/build-rpm.sh`:
 
 ```bash
-dnf install https://github.com/BiP4/kloxonext/releases/download/v9.1.1/kloxonext-9.1.1-1.el9.noarch.rpm
+dnf install https://github.com/BiP4/kloxonext/releases/download/v9.1.2/kloxonext-9.1.2-1.el9.noarch.rpm
 journalctl -fu kloxonext-setup        # the migration runs once dnf has finished
 ```
 

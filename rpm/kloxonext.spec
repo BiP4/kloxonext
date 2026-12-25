@@ -50,6 +50,8 @@ current distributions: PHP 8 panel, native PHP packages for the websites, nginx 
 BIND (DNSSEC), Postfix + Dovecot (SpamAssassin / Bogofilter, OpenDKIM), Pure-FTPd,
 MariaDB, optional PostgreSQL. Dedicated IPv4 / IPv6 addresses per client, Let's Encrypt
 certificates for the websites, mail.<domain> and the panel, jailed shell for the clients.
+Optional antivirus (ClamAV) for the files of the accounts and the mail, with quarantine and
+alerts in the panel.
 
 Installed over Kloxo Next Generation it migrates the server (sh /script/kloxong-migrate).
 
@@ -138,6 +140,17 @@ exit 0
 /script
 
 %changelog
+* Fri Dec 25 2026 KloxoNext <noreply@github.com> - 9.1.2-1
+- Antivirus (optional, installed from Security > Antivirus or setup.sh --with-clamav, needs
+  2 GB of RAM + swap): ClamAV scans every file as soon as it is written in the accounts, every
+  message received or sent before it is accepted, and all accounts every week
+- Antivirus: infected files and messages go to quarantine, or are only reported / refused
+- Antivirus: the administrator sees all alerts with their history and can restore, deliver,
+  delete, quarantine or allow; also for the slave servers
+- Antivirus: clients see in Security > Virus Alerts only the alerts about their own files
+  and domains
+- Mail Server Settings: the option Enable Virus Scan removed (no effect with Postfix)
+
 * Fri Dec 25 2026 KloxoNext <noreply@github.com> - 9.1.1-1
 - Security: jailed shell (Shell Access, /usr/bin/lxjailshell) really locks the client into
   its home directory over SSH, SFTP and the panel terminal; saving the SSH Configuration page

@@ -2,7 +2,7 @@
 
 All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCommunity/kloxo).
 
-## 2026-12-25 (after 9.1.1)
+## 2026-12-25 - version 9.1.2
 
 ### Security
 - Antivirus (*Security > Antivirus*, `sh /script/kn-clamav`, `setup.sh --with-clamav`): ClamAV
