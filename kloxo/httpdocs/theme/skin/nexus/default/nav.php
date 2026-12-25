@@ -225,6 +225,7 @@ function kn_nav_curate($sections)
 		'Security' => array('security', array(
 			array('Antivirus', array('o1' => 'clamav')),
 			array('Virus Alerts', array('o0' => 'virusalert')),
+			array('API Access', array('o0' => 'apiaccess')),
 			array('Firewall', array('o1' => 'firewall')),
 			array('LxGuard', array('a' => 'show', 'o1' => 'lxguard')),
 			array('Blocked IP Addresses', array('c' => 'hostdeny')),

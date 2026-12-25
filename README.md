@@ -290,6 +290,16 @@ crontab: the schedule (values in range), the command (one line, its program exis
 or found in the system PATH) and the e-mail of the results; a crontab refused by cron is shown
 as an error. *All Cron Tasks* lists the tasks of every client.
 
+## API
+
+Billing platforms and other programs manage the accounts through the API of the panel, with tokens
+made in *Security > API Access* (or `sh /script/kn-api create`). A token has its own permissions,
+allowed addresses and expiry date, and is revoked with a click. **[Documentation](docs/API.md)**
+
+- **WHMCS** and **FOSSBilling**: modules in [`integrations`](integrations).
+- **Older Kloxo / LxAdmin modules**: they keep working; put a token in their password field.
+- **Anything else**: REST API with JSON at `/api/v1/`, described in [`docs/openapi.yaml`](docs/openapi.yaml).
+
 ## Security
 
 * **Firewall** – *Admin > Security > Firewall*: CSF when installed, otherwise firewalld/ufw.
@@ -450,6 +460,8 @@ See [CHANGELOG.md](CHANGELOG.md).
 `tests/e2e-install.sh <container>` – full install in a systemd container, then domains with per-domain PHP and mail (`tests/mailtest.sh`).
 `tests/spamtest.sh <account@domain>` – spam filter end to end in such a container (both engines, Junk, IMAP learning).
 `tests/clamavtest.sh files|mail|links|actions` – antivirus in such a container (harmless EICAR test file).
+`tests/apitest.py <admin password>` – REST API, old API, tokens and login links in such a container.
+`tests/apimodules.php whmcs|fossbilling ...` – the billing modules against such a container (WHMCS itself is simulated).
 
 Example (smoke test in a fresh container):
 

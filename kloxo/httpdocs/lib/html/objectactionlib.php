@@ -1,107 +1,180 @@
 <?php 
 
-function webcommandline_main()
+/** the end of a web command that is refused: the answer and the log */
+function webcommand_refuse($opt, $message, $log = null)
 {
-	global $gbl, $sgbl, $login, $ghtml; 
-	global $argv;
+	json_print("error", $opt, $message);
+	KnApi::log(webcommand_log_entry($opt, 'refused', $log ? $log : $message));
 
-	ob_start();
+	exit;
+}
 
-	$opt = $_REQUEST;
+function webcommand_log_entry($opt, $status, $error = '')
+{
+	$do = array('webcommand.php');
 
-	if ($opt['login-class'] !== 'client' && $opt['login-class'] !== 'auxiliary') {
-		json_print("error", $opt, "__error_only_clients_and_auxiliary_allowed_to_login");
-		log_log("web_command", "__error_only_clients_and_auxiliary_allowed_to_login");
-
-		exit;
+	foreach (array('action', 'subaction', 'resource', 'class', 'name') as $k) {
+		if (isset($opt[$k]) && is_string($opt[$k])) {
+			$do[] = substr($opt[$k], 0, 80);
+		}
 	}
 
-	log_log("web_command", var_export($opt, true));
+	return array(
+		'token' => isset($opt['__token']) ? $opt['__token'] : '',
+		'owner' => isset($opt['login-name']) && is_string($opt['login-name']) ? substr($opt['login-name'], 0, 64) : '',
+		'do' => implode(' ', $do),
+		'status' => $status,
+		'error' => trim($error, "_ \n"),
+	);
+}
 
-//	initProgram('admin');
+/**
+ * KloxoNext - who sends the web command: sets $login or refuses.
+ * login-password is an API token (lib/html/apitokenlib.php) or, when the administrator still
+ * allows it, the password of the account.
+ */
+function webcommand_login(&$opt)
+{
+	global $login;
 
-	if (!check_raw_password($opt['login-class'], $opt['login-name'], $opt['login-password'])) {
-		json_print("error", $opt, "_error_login_error");
-		log_log("web_command", "__error_login_error");
+	$mode = KnApi::legacyMode();
 
-		exit;
+	if ($mode === 'off') {
+		webcommand_refuse($opt, "__error_old_api_is_disabled");
+	}
+
+	foreach (array('login-class', 'login-name', 'login-password') as $k) {
+		if (!isset($opt[$k]) || !is_string($opt[$k])) {
+			$opt[$k] = '';
+		}
+	}
+
+	$class = $opt['login-class'];
+
+	if ($class !== 'client' && $class !== 'auxiliary') {
+		webcommand_refuse($opt, "__error_only_clients_and_auxiliary_allowed_to_login");
+	}
+
+	if (KnApi::isToken($opt['login-password'])) {
+		if (!KnApi::isHttps() && !KnApi::isLocal(KnApi::ip())) {
+			webcommand_refuse($opt, "__error_https_required");
+		}
+
+		list($t, , $slug) = KnApi::authenticate($opt['login-password']);
+
+		if (!$t) {
+			webcommand_refuse($opt, ($slug === 'invalid_token') ? "_error_login_error" : "__error_{$slug}", $slug);
+		}
+
+		$opt['__token'] = $t['id'];
+
+		if (($class !== 'client') || ($t['owner'] !== $opt['login-name']) || !KnApi::loginAs($t)) {
+			webcommand_refuse($opt, "_error_login_error", 'token_of_another_account_or_account_disabled');
+		}
+
+		$scope = KnApi::legacyScope($opt);
+
+		if (!$scope || !KnApi::can($t, $scope)) {
+			webcommand_refuse($opt, "__error_missing_permission" . ($scope ? "_{$scope}" : ''));
+		}
+
+		foreach (array('name', 'nname') as $k) {
+			if (isset($opt[$k]) && !KnApi::targetOk($opt[$k], $t['owner'])) {
+				webcommand_refuse($opt, "__error_not_with_a_token", 'the_account_of_the_token_or_an_invalid_name');
+			}
+		}
+
+		return;
+	}
+
+	if ($mode !== 'password') {
+		webcommand_refuse($opt, "__error_use_an_api_token_as_password");
+	}
+
+	if (KnApi::locked()) {
+		webcommand_refuse($opt, "__error_too_many_attempts");
+	}
+
+	if (!check_raw_password($class, $opt['login-name'], $opt['login-password'])) {
+		KnApi::fail();
+		webcommand_refuse($opt, "_error_login_error");
 	}
 
 	if (check_disable_admin($opt['login-name'])) {
-		json_print("error", $opt, "_error_login_error");
-		log_log("web_command", "__error_admin_is_disabled");
-
-		exit;
+		webcommand_refuse($opt, "_error_login_error", 'admin_is_disabled');
 	}
 
-	$classname = $opt['login-class'];
-	$lobject = kn_new_account_object($classname, null, 'localhost', $opt['login-name']);
-	$lobject->get();
+	$object = kn_new_account_object($class, null, 'localhost', $opt['login-name']);
+	$object->get();
 
-	if ($lobject->dbaction === 'add') {
-		json_print("error", $opt, "__error_login_error\n");
-		log_log("web_command", "__error_login_error");
-
-		exit;
+	if ($object->dbaction === 'add') {
+		webcommand_refuse($opt, "__error_login_error\n");
 	}
 
-	if ($classname === 'auxiliary') {
-		$login = $lobject->getParentO();
-		$login->__auxiliary_object = $lobject;
+	if ($class === 'auxiliary') {
+		$login = $object->getParentO();
+		$login->__auxiliary_object = $object;
 	} else {
-		$login = $lobject;
+		$login = $object;
 	}
 
-	if ($opt['action'] === 'simplelist') {
-		$must = array('action', 'resource');
-	} else if ($opt['action'] === 'getproperty') {
-		$must = array('action');
-	} else {
-		$must = array('action', 'class');
+	// the same address lists as the login page (Security > Panel Allowed / Blocked Logins)
+	if (!$login->isAllowed() || $login->isBlocked()) {
+		webcommand_refuse($opt, "_error_login_error", 'address_not_allowed_for_this_account');
 	}
+}
 
-	$pk = array_keys($opt);
+function webcommandline_main()
+{
+	ob_start();
 
-	foreach($must as $m) {
-		if (!array_search_bool($m, $pk)) {
-			$string = implode("_", $must);
-			json_print("error", $opt, "__error_need_$string\n");
-			log_log("web_command", "__error_need_$string");
+	$opt = $_REQUEST;
+	unset($opt['__token']);
 
-			exit;
+	webcommand_login($opt);
+
+	$action = isset($opt['action']) && is_string($opt['action']) ? $opt['action'] : '';
+	$must = array('simplelist' => array('action', 'resource'), 'getproperty' => array('action'));
+
+	foreach (isset($must[$action]) ? $must[$action] : array('action', 'class') as $m) {
+		if (!isset($opt[$m]) || !is_string($opt[$m])) {
+			webcommand_refuse($opt, "__error_need_" . implode("_", isset($must[$action]) ? $must[$action] : array('action', 'class')) . "\n");
 		}
 	}
 
 	// KloxoNext - only an existing web command (__cmd_desc_add, _update ...)
-	$action = isset($opt['action']) ? (string)$opt['action'] : '';
 	$func = "__cmd_desc_{$action}";
 
 	if (!preg_match('/^[a-z_]{1,40}$/', $action) || !function_exists($func)) {
-		json_print("error", $opt, "__error_unknown_action");
+		webcommand_refuse($opt, "__error_unknown_action");
+	}
 
-		exit;
+	// ... on a class of the panel
+	foreach (array('class', 'parent-class') as $k) {
+		if (isset($opt[$k]) && !KnApi::classOk($opt[$k])) {
+			webcommand_refuse($opt, "__error_unknown_class");
+		}
+
+		// the checks further on compare it in lower case
+		if (isset($opt[$k])) {
+			$opt[$k] = strtolower($opt[$k]);
+		}
 	}
 
 	try {
 		$list = $func($opt);
-	} catch (exception $e) {
-		while(@ob_end_clean());
-		json_print("error", $opt, "__error_{$e->getMessage()}");
-		log_log("web_command", "__error_{$e->getMessage()}");
-
-		exit;
+	} catch (Throwable $e) {
+		webcommand_refuse($opt, "__error_{$e->getMessage()}");
 	}
 
-	if ($opt['action'] === 'simplelist') {
-		json_print_result($opt, $list);
-	} else if ($opt['action'] === 'getproperty') {
+	if ($action === 'simplelist' || $action === 'getproperty') {
 		json_print_result($opt, $list);
 	} else {
-		$out = "__success_{$opt['action']}_successful_on_{$opt['class']}_{$opt['name']}";
-		json_print("success", $opt, $out);
+		$name = isset($opt['name']) && is_string($opt['name']) ? $opt['name'] : '';
+		json_print("success", $opt, "__success_{$action}_successful_on_{$opt['class']}_{$name}");
 	}
 
-	log_log("web_command", "__success_{$opt['action']}");
+	KnApi::log(webcommand_log_entry($opt, 'ok'));
 
 	exit;
 }
@@ -115,7 +188,9 @@ function json_print_result($opt, $result)
 		$out['return'] = "success";
 		$out = json_encode($out);
 	} else {
-		foreach($result as $k => $l) {
+		$ret = array();
+
+		foreach((array)$result as $k => $l) {
 			$ret[] = "[$k]={$l}";
 		}
 
@@ -215,8 +290,13 @@ function check_priv($parent, $class, $pvar, $v)
 			continue;
 		}
 
+		// KloxoNext - a limit or a right newer than the account of the administrator (inodes,
+		// easyinstaller) has no value there, but the administrator has no limits: changing the
+		// plan of a client failed (quota_exceeded, parent_does_not_have_permission_for)
+		$unset = $parent->isAdmin() && in_array((string)($parent->priv->$pk ?? ''), array('', '-'), true);
+
 		if (cse($pk, "_flag")) {
-			if ($parent->priv->isOn($pk)) {
+			if ($parent->priv->isOn($pk) || $unset) {
 				$pvar->$pk = $pv;
 
 				continue;
@@ -237,7 +317,7 @@ function check_priv($parent, $class, $pvar, $v)
 			if ($tmp < 0) {
 				throw new lxException($login->getThrow('has_to_be_greater_than_zero'), '', "priv_s_$pk");
 			}
-			if (is_unlimited($parent->priv->$pk)) {
+			if (is_unlimited($parent->priv->$pk) || $unset) {
 				if (isHardQuotaVariableInClass($class, $pk)) {
 					$parent->used->$pk = kn_num($parent->used->$pk ?? 0) - kn_num($pvar->$pk ?? 0);
 					$parent->used->$pk = kn_num($parent->used->$pk ?? 0) + kn_num($pv);

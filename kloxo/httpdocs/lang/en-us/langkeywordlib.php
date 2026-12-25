@@ -560,6 +560,7 @@ $__throw["jail_failed"] = "The jailed shell could not be set; the account has no
 $__keyword['serverpgsql'] = "PostgreSQL Server";
 $__keyword['clamav'] = "Antivirus";
 $__keyword['virusalert'] = "Virus Alerts";
+$__keyword['apiaccess'] = "API Access";
 $__throw["pgsql_not_installed"] = "PostgreSQL is not installed on this server: the administrator installs it from Server > PostgreSQL Server";
 $__throw["pgsql_error"] = "PostgreSQL";
 $__throw["pgsql_account_user"] = "The account user keeps all privileges on every database of the account";

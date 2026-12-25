@@ -84,6 +84,31 @@
 		}
 	}
 
+	# KloxoNext - REST API (lib/html/apiv1lib.php); its log is log/api.log
+	location ^~ /api/v1/ {
+		access_log off;
+		client_max_body_size 64k;
+		include /etc/nginx/fastcgi_params;
+		fastcgi_param SCRIPT_FILENAME $document_root/api/v1/index.php;
+		fastcgi_param SCRIPT_NAME /api/v1/index.php;
+		fastcgi_param HTTPS $https if_not_empty;
+		fastcgi_param HTTP_SCHEME $scheme;
+		fastcgi_read_timeout 600;
+		fastcgi_pass kloxo_panel;
+	}
+
+	# the old API and the one-time login links: their address may hold a password or a code,
+	# never in the access log (requests of the API: log/api.log)
+	location ~ ^/((bin/|lbin/)?webcommand|api/index|api/login)\.php$ {
+		access_log off;
+		include /etc/nginx/fastcgi_params;
+		fastcgi_param SCRIPT_FILENAME $document_root$uri;
+		fastcgi_param HTTPS $https if_not_empty;
+		fastcgi_param HTTP_SCHEME $scheme;
+		fastcgi_read_timeout 600;
+		fastcgi_pass kloxo_panel;
+	}
+
 	location ~ \.php(/|$) {
 		fastcgi_split_path_info ^(.+?\.php)(/.*)$;
 		try_files $fastcgi_script_name =404;

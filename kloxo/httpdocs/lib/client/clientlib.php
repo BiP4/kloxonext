@@ -591,6 +591,11 @@ class Client extends ClientBase
 				$alist[] = "a=show&o=virusalert";
 			}
 
+			// KloxoNext - API tokens, for billing and other programs
+			if ($this->isNotCustomer()) {
+				$alist[] = "a=show&o=apiaccess";
+			}
+
 			$alist[] = "a=show&l[class]=ffile&l[nname]=/";
 			$alist['__v_dialog_defd'] = "a=updateform&sa=default_domain";
 

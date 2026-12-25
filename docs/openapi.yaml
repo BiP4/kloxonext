@@ -1,0 +1,303 @@
+openapi: 3.0.3
+info:
+  title: KloxoNext API
+  version: "1"
+  description: >-
+    Hosting accounts of a KloxoNext panel. Tokens are made in the panel, Security > API Access.
+    Guide: API.md in the same folder.
+  license:
+    name: AGPL-3.0
+servers:
+  - url: https://{host}:{port}/api/v1
+    variables:
+      host: {default: panel.example.com}
+      port: {default: "7777"}
+security:
+  - token: []
+paths:
+  /ping:
+    get:
+      operationId: ping
+      summary: What the token is and may do
+      responses:
+        "200":
+          description: The token works
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      panel: {type: string}
+                      version: {type: string}
+                      api: {type: integer}
+                      account: {type: string}
+                      token: {type: string}
+                      permissions: {type: array, items: {type: string}}
+                      expires: {type: string, format: date-time, nullable: true}
+        default: {$ref: "#/components/responses/Error"}
+  /plans:
+    get:
+      operationId: listPlans
+      summary: Resource plans (plans:read)
+      responses:
+        "200":
+          description: Plans
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: array, items: {$ref: "#/components/schemas/Plan"}}
+        default: {$ref: "#/components/responses/Error"}
+  /dns-templates:
+    get:
+      operationId: listDnsTemplates
+      summary: DNS templates (plans:read)
+      responses:
+        "200":
+          description: Names of the DNS templates
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: array, items: {type: string}}
+        default: {$ref: "#/components/responses/Error"}
+  /accounts:
+    get:
+      operationId: listAccounts
+      summary: Accounts (accounts:read)
+      parameters:
+        - {name: page, in: query, schema: {type: integer, minimum: 1, default: 1}}
+        - {name: per_page, in: query, schema: {type: integer, minimum: 1, maximum: 500, default: 100}}
+        - {name: status, in: query, schema: {type: string, enum: [active, suspended]}}
+        - {name: search, in: query, description: Part of the username, e-mail or domain, schema: {type: string}}
+      responses:
+        "200":
+          description: Accounts, sorted by username
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: array, items: {$ref: "#/components/schemas/Account"}}
+                  meta:
+                    type: object
+                    properties:
+                      total: {type: integer}
+                      page: {type: integer}
+                      per_page: {type: integer}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: createAccount
+      summary: Create an account (accounts:write)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [username, password, plan, email]
+              properties:
+                username: {type: string, pattern: "^[a-z][a-z0-9_]{0,29}[a-z0-9]$"}
+                password: {type: string, pattern: "^[A-Za-z0-9!@#$%&*?_.()+-]{8,64}$"}
+                plan: {type: string, description: Id or name of a plan}
+                email: {type: string, format: email}
+                domain: {type: string, description: "First domain, without www."}
+                type: {type: string, enum: [customer, reseller], default: customer}
+                dns_template: {type: string}
+                send_welcome: {type: boolean, default: false}
+      responses:
+        "201": {$ref: "#/components/responses/Account"}
+        default: {$ref: "#/components/responses/Error"}
+  /accounts/{username}:
+    parameters:
+      - {$ref: "#/components/parameters/username"}
+    get:
+      operationId: getAccount
+      summary: One account (accounts:read)
+      responses:
+        "200": {$ref: "#/components/responses/Account"}
+        default: {$ref: "#/components/responses/Error"}
+    patch:
+      operationId: changeAccount
+      summary: Change plan, e-mail or password (accounts:write)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                plan: {type: string}
+                email: {type: string, format: email}
+                password: {type: string}
+      responses:
+        "200": {$ref: "#/components/responses/Account"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteAccount
+      summary: Delete an account with its sites, databases and mail (accounts:delete)
+      parameters:
+        - {name: recursive, in: query, description: "1: also the accounts of a reseller", schema: {type: string, enum: ["1"]}}
+      responses:
+        "204": {description: Deleted}
+        default: {$ref: "#/components/responses/Error"}
+  /accounts/{username}/suspend:
+    parameters:
+      - {$ref: "#/components/parameters/username"}
+    post:
+      operationId: suspendAccount
+      summary: Suspend (accounts:write)
+      responses:
+        "200": {$ref: "#/components/responses/Account"}
+        default: {$ref: "#/components/responses/Error"}
+  /accounts/{username}/unsuspend:
+    parameters:
+      - {$ref: "#/components/parameters/username"}
+    post:
+      operationId: unsuspendAccount
+      summary: Unsuspend (accounts:write)
+      responses:
+        "200": {$ref: "#/components/responses/Account"}
+        default: {$ref: "#/components/responses/Error"}
+  /accounts/{username}/login:
+    parameters:
+      - {$ref: "#/components/parameters/username"}
+    post:
+      operationId: makeLoginLink
+      summary: One-time link that logs in to the account (accounts:login)
+      responses:
+        "201":
+          description: The link
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      url: {type: string, format: uri}
+                      expires_in: {type: integer, description: Seconds}
+        default: {$ref: "#/components/responses/Error"}
+  /accounts/{username}/domains:
+    parameters:
+      - {$ref: "#/components/parameters/username"}
+    get:
+      operationId: listDomains
+      summary: Domains of an account (domains:read)
+      responses:
+        "200":
+          description: Domains
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {type: array, items: {$ref: "#/components/schemas/Domain"}}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: addDomain
+      summary: Add a domain (domains:write)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [domain]
+              properties:
+                domain: {type: string}
+                docroot: {type: string, description: Folder of the site}
+                dns_template: {type: string}
+      responses:
+        "201":
+          description: The domain
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: {$ref: "#/components/schemas/Domain"}
+        default: {$ref: "#/components/responses/Error"}
+  /accounts/{username}/domains/{domain}:
+    parameters:
+      - {$ref: "#/components/parameters/username"}
+      - {name: domain, in: path, required: true, schema: {type: string}}
+    delete:
+      operationId: deleteDomain
+      summary: Delete a domain with its site and mail (domains:write)
+      responses:
+        "204": {description: Deleted}
+        default: {$ref: "#/components/responses/Error"}
+components:
+  securitySchemes:
+    token:
+      type: http
+      scheme: bearer
+      bearerFormat: kn_...
+  parameters:
+    username: {name: username, in: path, required: true, schema: {type: string}}
+  responses:
+    Account:
+      description: The account
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data: {$ref: "#/components/schemas/Account"}
+    Error:
+      description: Refused or failed
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error:
+                type: object
+                required: [code, message]
+                properties:
+                  code: {type: string, example: username_taken}
+                  message: {type: string}
+  schemas:
+    Plan:
+      type: object
+      properties:
+        id: {type: string}
+        name: {type: string}
+    Domain:
+      type: object
+      properties:
+        domain: {type: string}
+        status: {type: string, enum: [active, suspended]}
+    Account:
+      type: object
+      properties:
+        username: {type: string}
+        type: {type: string, enum: [customer, reseller]}
+        status: {type: string, enum: [active, suspended]}
+        email: {type: string}
+        plan:
+          allOf: [{$ref: "#/components/schemas/Plan"}]
+          nullable: true
+        domain: {type: string, nullable: true}
+        parent: {type: string}
+        created: {type: string, format: date-time, nullable: true}
+        usage:
+          type: object
+          description: "MB; a limit that is null means unlimited"
+          properties:
+            disk_mb: {type: number}
+            disk_limit_mb: {type: number, nullable: true}
+            traffic_mb: {type: number}
+            traffic_limit_mb: {type: number, nullable: true}

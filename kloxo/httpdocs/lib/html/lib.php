@@ -916,7 +916,8 @@ function validate_password($name)
 {
 	global $login;
 
-	if (!preg_match('/^([a-zA-Z0-9\!\@\#\$\%\&\*\?\_\-\.]){8,64}$/', $name)) {
+	// KloxoNext - also ( ) + : billing platforms generate passwords with them
+	if (!preg_match('/^[a-zA-Z0-9!@#$%&*?_.()+-]{8,64}$/D', $name)) {
 		throw new lxException($login->getThrow('invalid_password'), '', $name);
 	}
 }
@@ -6591,6 +6592,9 @@ function setInstallMailserver($nolog = null)
 
 		exec("sh /script/fixmail-sni >/dev/null 2>&1");
 	}
+
+	// the old API wrote its whole request, passwords included, to log/web_command
+	KnApi::cleanOldLog();
 
 	// antivirus installed from Admin > Security > Antivirus: its service runs the new code
 	if (is_file("/usr/local/lxlabs/kloxo/etc/conf/clamav.enabled")) {

@@ -319,6 +319,7 @@ if ($login->isAdmin()) {
 	$kn_b($kn_k('other'));
 	$kn_a("{$consumedlogin}frm_action=show&{$localhostquery}frm_o_o[1][class]=firewall", $kn_k('firewall'));
 	$kn_srv($kn_k('clamav'), "frm_action=show&{S}frm_o_o[1][class]=clamav");
+	$kn_a("{$consumedlogin}frm_action=show&frm_o_o[0][class]=apiaccess", $kn_k('apiaccess'));
 	$kn_srv($kn_t("a=show&o=sshconfig"), "frm_action=show&{S}frm_o_o[1][class]=sshconfig");
 
 	foreach (array('watchdog', 'hostdeny', 'sshauthorizedkey') as $c) {
@@ -383,6 +384,12 @@ if (KnClam::anyEnabled()) {
 	} elseif ($kn_client) {
 		$kn_a("frm_action=show&{$clientquery}frm_o_o[1][class]=virusalert", $kn_k('virusalert'));
 	}
+}
+
+// KloxoNext - API tokens of a reseller (the administrator: Security > API Access)
+if (!$login->isAdmin() && $login->isNotCustomer()) {
+	$kn_b($kn_k('security'));
+	$kn_a("{$consumedlogin}frm_action=show&frm_o_o[0][class]=apiaccess", $kn_k('apiaccess'));
 }
 
 $kn_b($kn_k('filemanager'));

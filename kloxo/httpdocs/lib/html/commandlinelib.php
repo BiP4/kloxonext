@@ -166,8 +166,13 @@ function __cmd_desc_getproperty($p)
 
 	$result = null;
 
-	foreach($vlist as $k => $v) {
+	foreach((array)$vlist as $k => $v) {
 		$nv = $k;
+
+		// KloxoNext - passwords (also as hashes) never leave the panel
+		if (preg_match('/pass|secret|token/i', $nv)) {
+			continue;
+		}
 
 		if (csa($nv, "-")) {
 			$cc = explode("-", $nv);

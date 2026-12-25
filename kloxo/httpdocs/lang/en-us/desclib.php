@@ -1522,6 +1522,7 @@ $__description["antivirus"] = array("Antivirus");
 $__description["clamav"] = array("Antivirus");
 $__description["virus_alerts"] = array("Virus Alerts");
 $__description["virusalert"] = array("Virus Alerts");
+$__description["apiaccess"] = array("API Access");
 $__description["firewall_state"] = array("Firewall enabled");
 $__description["firewall_csf_testing"] = array("CSF testing mode (rules are flushed every 5 minutes)");
 $__description["firewall_tcp_in"] = array("TCP ports to open (comma separated, ranges as 30000-30100)");
