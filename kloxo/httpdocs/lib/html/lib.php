@@ -6695,6 +6695,17 @@ function setJailshellSystem($nolog = null)
 	log_cleanup("- Jailed shell for client users (kn-jail)", $nolog);
 	exec("sh /script/kn-jail setup >/dev/null 2>&1");
 
+	// clients set to the jailed shell whose jail was never applied
+	foreach (KnMail::rows('client') as $c) {
+		$user = !empty($c['username']) ? $c['username'] : $c['nname'];
+
+		if (isset($c['shell']) && ($c['shell'] === '/usr/bin/lxjailshell')
+				&& (trim((string)shell_exec("sh /script/kn-jail status " . escapeshellarg($user))) !== 'jailed')) {
+			log_cleanup("- Jailed shell of {$user}", $nolog);
+			exec("sh /script/kn-jail enable " . escapeshellarg($user) . " >/dev/null 2>&1");
+		}
+	}
+
 	// the old PHP web console ran commands as root; replaced by the ttyd terminal
 	if (lxfile_exists("../httpdocs/web-console")) {
 		log_cleanup("- Remove the old root web console", $nolog);

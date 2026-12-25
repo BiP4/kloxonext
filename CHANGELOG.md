@@ -4,6 +4,18 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
 
 ## 2026-12-24 (after 9.1.0)
 
+### Security
+- Jailed shell (Client > Shell Access > `/usr/bin/lxjailshell`): the client could see the
+  whole system. The *SSH Configuration* page wrote an `sshd_config` without the jail rule, and
+  the user had a plain `/bin/bash`. The rule is put back after every save and by cleanup, and
+  the login shell of these clients is now `/usr/bin/lxjailshell`, which only starts inside the
+  jail: without the rule, SSH and SFTP are refused.
+- A jail set from the panel was mounted in the private mount namespace of the panel PHP, where
+  sshd did not see it (login failed until a reboot). `kn-jail` works in the namespace of the host.
+- When the jail cannot be set, the panel says so and the account is left without a shell.
+  Cleanup applies the jail to the clients set to it that did not have it.
+- SSH Configuration on Ubuntu: path of `sftp-server` fixed.
+
 ### Panel
 - *Login as*: the panel stays in the account of the client. The sidebar, the top bar, the
   buttons of the MySQL / PostgreSQL Databases pages, the file permissions / ownership forms

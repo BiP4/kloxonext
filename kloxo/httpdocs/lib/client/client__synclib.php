@@ -112,25 +112,36 @@ class client__sync extends lxDriverClass {
 		
 		// KloxoNext - '/usr/bin/lxjailshell' = bash locked into the user's home (SSH, SFTP,
 		// panel terminal), see /script/kn-jail; anything else removes the jail
-		$user = escapeshellarg($this->main->nname);
+		// (the system user: 'a123' for the client '123')
+		$name = !empty($this->main->username) ? $this->main->username : $this->main->nname;
+		$user = escapeshellarg($name);
+		$fail = null;
 
 		if ($this->main->shell === '/usr/bin/lxjailshell') {
 			exec("sh /script/kn-jail enable {$user} 2>&1", $out, $rc);
 
 			if ($rc !== 0) {
-				log_log("shell_access", "jail of {$this->main->nname}: " . implode(' ', (array)$out));
+				$fail = implode(' ', (array)$out);
+				log_log("shell_access", "jail of {$name}: {$fail}");
+
+				// never the shell he had before
+				lxshell_return("usermod", "-s", $sgbl->__var_noaccess_shell, $name);
 			}
 		} else {
 			exec("sh /script/kn-jail disable {$user} >/dev/null 2>&1");
 
 			$shell = fix_disabled($this->main->shell, $sgbl->__var_noaccess_shell);
-			lxshell_return("usermod", "-s", $shell,  $this->main->nname);
+			lxshell_return("usermod", "-s", $shell, $name);
 		}
 		
 		if ($this->main->isOn('disable_system_flag')) {
-			lxshell_return("usermod", "-L", $this->main->nname);
+			lxshell_return("usermod", "-L", $name);
 		} else {
-			lxshell_return("usermod", "-U", $this->main->nname);
+			lxshell_return("usermod", "-U", $name);
+		}
+
+		if ($fail !== null) {
+			throw new lxException($login->getThrow("jail_failed"), '', $fail);
 		}
 	}
 

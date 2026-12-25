@@ -9,8 +9,10 @@
 #      - a minimal /etc (no other accounts, no shadow file)
 #      - his own home directory /home/<user> (read-write)
 #      - /tmp, /dev (null, zero, random, tty, pts), /proc (own processes only)
+#    His login shell is /usr/bin/lxjailshell: bash inside the jail, no shell outside it.
 #
 #      kn-jail setup                 sshd rule + boot unit (run by cleanup)
+#      kn-jail sshd                  only the sshd rule (after sshd_config was written)
 #      kn-jail enable <user>         add to kloxojail, build and mount the jail
 #      kn-jail disable <user>        remove from kloxojail, unmount and delete the jail
 #      kn-jail mount <user>          (re)build /etc and mount everything (idempotent)
@@ -19,12 +21,37 @@
 #      kn-jail status <user>         jailed|full|none
 #
 
+# The panel PHP runs with PrivateTmp, in a mount namespace of its own: a jail mounted there
+# stays invisible to sshd and to the terminal. Always work in the namespace of the host.
+if [ "$(id -u)" == "0" ] && [ -z "${KN_JAIL_NS}" ] \
+		&& [ "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)" ] ; then
+	export KN_JAIL_NS=1
+	exec nsenter -t 1 -m -- /bin/bash /usr/local/lxlabs/kloxo/pscript/kn-jail "$@"
+fi
+
 . /script/os.inc >/dev/null 2>&1
 
 JROOT=/home/kloxo/jail
 GROUP=kloxojail
+JSHELL=/usr/bin/lxjailshell
+JCONF=/etc/ssh/sshd_config.d/50-kloxonext-jail.conf
 
 die() { echo "ERROR=$*" ; exit 1 ; }
+
+# login shell of the jailed users: refuses to start outside the jail
+install_shell() {
+	local src=/usr/local/lxlabs/kloxo/file/lxjailshell/lxjailshell
+
+	cmp -s "${src}" "${JSHELL}" && [ -x "${JSHELL}" ] && return 0
+	install -o root -g root -m 755 "${src}" "${JSHELL}" || die "cannot install ${JSHELL}"
+}
+
+# does sshd lock this user into the jail? (the whole configuration, as sshd reads it)
+sshd_jails() {
+	[ -f /etc/ssh/sshd_config ] || return 0
+	mkdir -p /run/sshd
+	sshd -T -C "user=$1,host=localhost,addr=127.0.0.1" 2>/dev/null | grep -qi "^chrootdirectory ${JROOT}/"
+}
 
 valid_user() {
 	[[ "$1" =~ ^[a-z_][a-z0-9_.-]{0,31}$ ]] || die "invalid user name"
@@ -85,7 +112,11 @@ build_etc() {
 
 	# accounts: root and the user only
 	getent passwd root > "${j}/etc/passwd"
-	getent passwd "${u}" >> "${j}/etc/passwd"
+	getent passwd "${u}" | sed "s#:${JSHELL}\$#:/bin/bash#" >> "${j}/etc/passwd"
+
+	# the mark ${JSHELL} looks for
+	echo "${u}" > "${j}/etc/kn-jail"
+	chmod 644 "${j}/etc/kn-jail"
 	: > "${j}/etc/group"
 	getent group root >> "${j}/etc/group"
 	for g in $(id -Gn "${u}") ; do
@@ -209,10 +240,16 @@ cmd_enable() {
 
 	valid_user "${u}"
 	getent group "${GROUP}" >/dev/null || groupadd -r "${GROUP}"
-	usermod -aG "${GROUP}" "${u}" >/dev/null 2>&1
-	usermod -s /bin/bash "${u}" >/dev/null 2>&1
 
-	cmd_mount "${u}" >/dev/null || exit 1
+	# first the shell: whatever fails below, the user has no shell outside the jail
+	install_shell
+	usermod -s "${JSHELL}" "${u}" >/dev/null 2>&1 || die "cannot set the shell of ${u}"
+	usermod -aG "${GROUP}" "${u}" >/dev/null 2>&1 || die "cannot add ${u} to ${GROUP}"
+
+	cmd_mount "${u}"
+
+	sshd_jails "${u}" || cmd_sshd
+	sshd_jails "${u}" || die "sshd does not apply the jail of ${u} (SSH refused for this user)"
 	echo "OK=${u} has a jailed shell"
 }
 
@@ -275,26 +312,25 @@ cmd_repair() {
 cmd_mount_all() {
 	local u
 	getent group "${GROUP}" >/dev/null || return 0
+	install_shell
 	for u in $(getent group "${GROUP}" | cut -d: -f4 | tr ',' ' ') ; do
-		cmd_mount "${u}" >/dev/null 2>&1 && echo "OK=${u}"
+		# they had /bin/bash before 9.1.1
+		[ "$(getent passwd "${u}" | cut -d: -f7)" == "/bin/bash" ] && usermod -s "${JSHELL}" "${u}" >/dev/null 2>&1
+		( cmd_mount "${u}" ) >/dev/null 2>&1 && echo "OK=${u}"
 	done
 }
 
 # --------------------------------------------------------------------- setup
 
-cmd_setup() {
-	local conf=/etc/ssh/sshd_config.d/50-kloxonext-jail.conf
-
-	getent group "${GROUP}" >/dev/null || groupadd -r "${GROUP}"
-	mkdir -p "${JROOT}"
-	chown root:root "${JROOT}"
-	chmod 755 "${JROOT}"
-
+# the rule of sshd and its Include (also after the SSH Configuration page wrote sshd_config)
+cmd_sshd() {
 	if [ ! -f /etc/ssh/sshd_config ] ; then
 		echo "- OpenSSH server not installed: only the panel web terminal is jailed"
-	else
-	mkdir -p /etc/ssh/sshd_config.d
-	cat > "${conf}" <<-EOF
+		return 0
+	fi
+
+	mkdir -p /etc/ssh/sshd_config.d /run/sshd
+	cat > "${JCONF}" <<-EOF
 	# KloxoNext - client users with a jailed shell only see their own home directory
 	Match Group ${GROUP}
 	    ChrootDirectory ${JROOT}/%u
@@ -304,20 +340,31 @@ cmd_setup() {
 	    PermitTunnel no
 	Match all
 	EOF
-	chmod 644 "${conf}"
+	chmod 644 "${JCONF}"
 
-	# older sshd_config without the drop-in directory
-	if ! grep -qiE '^\s*Include\s+/etc/ssh/sshd_config.d/' /etc/ssh/sshd_config ; then
-		sed -i '1i Include /etc/ssh/sshd_config.d/*.conf' /etc/ssh/sshd_config
+	# sshd_config without the drop-in directory (written by the panel, or old): only this
+	# file - the others there would win over the settings of sshd_config
+	if ! grep -qiE '^\s*Include\s+.*/etc/ssh/sshd_config\.d/(\*\.conf|50-kloxonext-jail\.conf)' /etc/ssh/sshd_config ; then
+		sed -i "1i Include ${JCONF}" /etc/ssh/sshd_config
 	fi
 
 	if sshd -t 2>/dev/null ; then
 		systemctl reload sshd >/dev/null 2>&1 || systemctl reload ssh >/dev/null 2>&1
 	else
-		rm -f "${conf}"
+		# an Include of a missing file is no error for sshd
+		rm -f "${JCONF}"
 		die "sshd rejected the jail configuration"
 	fi
-	fi
+}
+
+cmd_setup() {
+	getent group "${GROUP}" >/dev/null || groupadd -r "${GROUP}"
+	mkdir -p "${JROOT}"
+	chown root:root "${JROOT}"
+	chmod 755 "${JROOT}"
+
+	install_shell
+	( cmd_sshd )
 
 	cat > /etc/systemd/system/kloxo-jail.service <<-EOF
 	[Unit]
@@ -354,6 +401,7 @@ cmd_setup() {
 
 case "$1" in
 	setup)     cmd_setup ;;
+	sshd)      cmd_sshd ;;
 	enable)    cmd_enable "$2" ;;
 	disable)   cmd_disable "$2" ;;
 	mount)     cmd_mount "$2" ;;
@@ -361,5 +409,5 @@ case "$1" in
 	mount-all) cmd_repair >/dev/null ; cmd_mount_all ;;
 	repair)    cmd_repair ;;
 	status)    cmd_status "$2" ;;
-	*)         echo "usage: $0 setup|enable|disable|mount|umount|mount-all|status <user>" ; exit 2 ;;
+	*)         echo "usage: $0 setup|sshd|enable|disable|mount|umount|mount-all|status <user>" ; exit 2 ;;
 esac

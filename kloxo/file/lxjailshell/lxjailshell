@@ -1,0 +1,20 @@
+#!/bin/bash -p
+#
+#    KloxoNext - login shell of the clients with a jailed shell (/script/kn-jail),
+#    installed as /usr/bin/lxjailshell.
+#
+#    sshd and the panel terminal put the client into /home/kloxo/jail/<user> first; the
+#    file /etc/kn-jail (root only) exists only there. Outside the jail - sshd without the
+#    jail rule, su, ... - there is no shell: the client never gets the whole system.
+
+if [ ! -f /etc/kn-jail ] ; then
+	echo "The jailed shell of this account is not active; please contact the administrator." >&2
+	exit 1
+fi
+
+export SHELL=/bin/bash
+
+# no arguments: login; otherwise '-c <command>' (ssh host command, sftp, scp)
+[ $# -eq 0 ] && exec /bin/bash -l
+
+exec /bin/bash "$@"

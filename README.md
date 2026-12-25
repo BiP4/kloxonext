@@ -266,7 +266,8 @@ as an error. *All Cron Tasks* lists the tasks of every client.
   file is put back.
 * **Jailed shell for clients** – SSH/SFTP access for a client is locked into a jail containing
   only its home directory and read-only system programs (`sh /script/kn-jail enable|disable|status <user>`).
-  Jail mounts are private and never reach the host's mount table.
+  Jail mounts are private and never cover a host directory. Its login shell,
+  `/usr/bin/lxjailshell`, refuses to start outside the jail.
 * **Web terminal** – *Server > SSH Terminal* is a real terminal (ttyd behind the panel, one-time
   token per connection); a client gets its jailed shell.
 * **Error pages** – one design for every HTTP error page of the panel and the websites;

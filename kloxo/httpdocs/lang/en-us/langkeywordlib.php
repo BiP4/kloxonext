@@ -556,6 +556,7 @@ $__throw["firewall_csf_install_started"] = "CSF installation started in backgrou
 $__keyword['dnscustom'] = "Reverse DNS (custom zones)";
 $__throw["dnscustom_error"] = "DNS zone";
 $__throw["dnssec_error"] = "DNSSEC";
+$__throw["jail_failed"] = "The jailed shell could not be set; the account has no shell access";
 $__keyword['serverpgsql'] = "PostgreSQL Server";
 $__throw["pgsql_not_installed"] = "PostgreSQL is not installed on this server: the administrator installs it from Server > PostgreSQL Server";
 $__throw["pgsql_error"] = "PostgreSQL";

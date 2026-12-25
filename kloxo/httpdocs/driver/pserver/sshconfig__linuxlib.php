@@ -40,12 +40,21 @@ class sshconfig__linux extends lxDriverClass
 
 				$str = str_replace("%permit_root_login%", $wt , $str);
 				$str = str_replace("%permit_password%", $pwa , $str);
+
+				// Debian / Ubuntu keep it elsewhere
+				if (!is_file('/usr/libexec/openssh/sftp-server') && is_file('/usr/lib/openssh/sftp-server')) {
+					$str = str_replace('/usr/libexec/openssh/sftp-server', '/usr/lib/openssh/sftp-server', $str);
+				}
+
 				$ret = lfile_put_contents("/etc/ssh/sshd_config", $str);
 
 				if (!$ret) {
 					exec_with_all_closed("sh /script/load-wrapper >/dev/null 2>&1 &");
 					throw new lxException($login->getThrow('could_not_write_config_file'), '', '/etc/ssh/sshd_config');
 				}
+
+				// KloxoNext - this file had no rule for the jailed clients: they saw the whole system
+				exec("sh /script/kn-jail sshd >/dev/null 2>&1");
 
 				exec_with_all_closed("service sshd restart");
 

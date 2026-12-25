@@ -697,7 +697,10 @@ $__information['domaindefault_updateform_update_pre'] = "<p>Click 'Update' to re
 
 // $__information['ftpsession_list__pre'] = "<p>No information...</p>";
 
-$__information['client_updateform_shell_access_pre'] = "<p>You can limiting SSH access for <b>[%_client_%]</b>.</p>";
+$__information['client_updateform_shell_access_pre'] = "<p>SSH, SFTP and terminal access of <b>[%_client_%]</b>:</p>" .
+	"<p>- <b>/usr/bin/lxjailshell</b>: a shell locked into the home directory of the client, with the system programs read-only (recommended)</p>" .
+	"<p>- <b>/bin/bash</b>: a normal shell, the whole system is visible with the rights of the client</p>" .
+	"<p>- <b>--Disabled--</b>: no access</p>";
 
 $__information['general_updateform_scavengetime_pre'] = "<p>The purpose of this feature is 'book keeping jobs' for disk/traffic/etc.</p>";
 
