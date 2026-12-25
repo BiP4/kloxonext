@@ -10,6 +10,8 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
   hash of the token is stored; ten failed logins block the address for ten minutes.
 - New REST API (JSON) at `/api/v1/`: accounts, plans, domains, usage, one-time login links.
   Documentation: [docs/API.md](docs/API.md), [docs/openapi.yaml](docs/openapi.yaml).
+- PHP version of a domain, or of an account with the domains added to it later, and Let's Encrypt
+  certificates (issue, state, delete) through the API.
 - Modules for WHMCS 8 and FOSSBilling 0.8, in `integrations/`.
 - Old API (`webcommand.php`): **accepts only tokens, on new and existing servers.** After the update
   a billing platform that logs in with the password of an account gets
@@ -22,6 +24,28 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
 - Changing the plan of a client failed (`quota_exceeded`, `parent_does_not_have_permission_for`)
   when the plan had a limit that the administrator account did not have, e.g. inodes.
 - Passwords may also contain `(`, `)` and `+`.
+
+### SSL certificates
+- **Security: a client could run commands as root** through the names and the e-mail address of a
+  Let's Encrypt certificate, the fields of a self-signed one or the text of an uploaded one. All of
+  them are now checked and never go through a shell. Update servers with clients you do not know.
+- A certificate may only have names of domains of the same account: a client could get one for the
+  site of another client of the server.
+- The private keys in `/home/kloxo/ssl` are readable only by root.
+- Only the administrator can make a certificate the one of the panel.
+- Certificates with elliptic curve keys (`ec-256`, `ec-384`) were issued but not installed.
+- A failed request shows the reason given by Let's Encrypt.
+
+### Web server
+- AlmaLinux 9: adding or changing a domain could leave all sites down for a few seconds (nginx
+  restarted on a half-written `listen_ssl.conf`). A running nginx is no longer stopped when its new
+  configuration has errors.
+- Ubuntu: a change of a site could take more than a minute to reach the web server.
+
+### Accounts
+- The first site of a new account answered 503 for PHP pages until the next change in the account.
+- Deleting an account with a PHP process still running left its system user, and the name could not
+  be used again.
 
 ## 2026-12-25 - version 9.1.2
 

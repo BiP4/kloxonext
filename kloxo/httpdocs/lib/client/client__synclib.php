@@ -11,7 +11,14 @@ class client__sync extends lxDriverClass {
 		KnClam::forget('account', $this->main->nname);
 		KnClam::forget('account', $this->main->getPathFromName());
 
-		lxshell_return("userdel", $this->main->username);
+		// KloxoNext - "-f": with a PHP process of the account still running, userdel refused and the
+		// name could not be used again; what still runs must not pass to the next owner of the uid
+		$pw = posix_getpwnam((string)$this->main->username);
+
+		if ($pw && ($pw['uid'] >= 500)) {
+			lxshell_return("userdel", "-f", $this->main->username);
+			exec("pkill -KILL -U {$pw['uid']} >/dev/null 2>&1");
+		}
 
 		lxfile_rm_rec("__path_client_root/{$this->main->nname}");
 		lxfile_rm_rec("__path_customer_root/{$this->main->getPathFromName()}");

@@ -128,25 +128,26 @@ if (($webcache === 'none') || (!$webcache)) {
 		'listen_nonssl_back_default' => 'listen_nonssl_default', 'listen_ssl_back_default' => 'listen_ssl_default'));
 }
 
-foreach ($confs as $k => $v) {
-	$custom_conf = getLinkCustomfile($globalspath, "{$k}.conf");
-	copy($custom_conf, "{$globalspath}/{$v}.conf");
-}
-
 // KloxoNext - 'http2 on;' exists since nginx 1.25.1; older ones (AlmaLinux 9: 1.20)
 // refused the whole configuration: there HTTP/2 is 'listen 443 ssl http2'
 $nginxver = array();
+$oldhttp2 = preg_match('#nginx/([0-9.]+)#', (string)shell_exec("nginx -v 2>&1"), $nginxver) && version_compare($nginxver[1], '1.25.1', '<');
 
-if (preg_match('#nginx/([0-9.]+)#', (string)shell_exec("nginx -v 2>&1"), $nginxver) && version_compare($nginxver[1], '1.25.1', '<')) {
-	foreach (array('listen_ssl', 'listen_ssl_default') as $v) {
-		$f = "{$globalspath}/{$v}.conf";
-		$c = (string)@file_get_contents($f);
+foreach ($confs as $k => $v) {
+	$custom_conf = getLinkCustomfile($globalspath, "{$k}.conf");
+	$c = (string)file_get_contents($custom_conf);
 
-		if (strpos($c, 'http2 on;') !== false) {
-			$c = str_replace('http2 on;', '', $c);
-			$c = preg_replace('/^(\s*listen\s+\S+\s+ssl)\b/m', '$1 http2', $c);
-			file_put_contents($f, $c);
-		}
+	if ($oldhttp2 && in_array($v, array('listen_ssl', 'listen_ssl_default'), true) && (strpos($c, 'http2 on;') !== false)) {
+		$c = str_replace('http2 on;', '', $c);
+		$c = preg_replace('/^(\s*listen\s+\S+\s+ssl)\b/m', '$1 http2', $c);
+	}
+
+	// in one step: an nginx that starts now must not find it half done
+	$f = "{$globalspath}/{$v}.conf";
+
+	if ($c !== (string)@file_get_contents($f)) {
+		file_put_contents("{$f}.new", $c);
+		rename("{$f}.new", $f);
 	}
 }
 

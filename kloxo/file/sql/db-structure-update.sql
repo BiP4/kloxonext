@@ -237,3 +237,6 @@ UPDATE `client` SET `priv_q_pgsqldb_num` = `priv_q_mysqldb_num` WHERE `priv_q_pg
 UPDATE `client` c SET c.`used_q_pgsqldb_num` = (SELECT COUNT(*) FROM `pgsqldb` d WHERE d.`parent_clname` = CONCAT('client-', c.`nname`)) WHERE c.`used_q_pgsqldb_num` IS NULL;
 UPDATE `pgsqluser` SET `host` = 'localhost' WHERE `host` IS NULL;
 UPDATE `pgsqluser` SET `account` = 'off' WHERE `account` IS NULL;
+
+-- KloxoNext - the PHP version of an account, for the domains added to it
+ALTER TABLE `client` ADD COLUMN IF NOT EXISTS `php_selected` VARCHAR(255) NULL DEFAULT NULL;

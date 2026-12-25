@@ -17,15 +17,21 @@ else
 
 	stype=$(ps --no-headers -o comm 1)
 
+	units=""
+	if [ "${stype}" == "systemd" ] ; then
+		units="$(systemctl list-unit-files --type=service 2>/dev/null)"
+	fi
+
 	for item in ${list[*]} ; do
 		svc_ok='no'
-		if [ "$(chkconfig --list 2>/dev/null|grep ^${item})" != "" ] ; then
+		## KloxoNext - only this service: the whole list for each of them took over a minute on Ubuntu
+		if [ "$(chkconfig --list ${item} 2>/dev/null)" != "" ] ; then
 			svc_ok='yes'
 		fi
 		#if [ "$(command -v systemctl)" != "" ] ; then
 		#if [ "$(ps --no-headers -o comm 1)" == "systemd" ] ; then
 		if [ "${stype}" == "systemd" ] ; then
-			if [ "$(systemctl list-unit-files --type=service|grep ^${item})" != "" ] ; then
+			if [ "$(echo "${units}"|grep ^${item})" != "" ] ; then
 
 				svc_ok='yes'
 			fi
@@ -33,7 +39,7 @@ else
 
 		if [ "${svc_ok}" == 'yes' ] ; then
 			svc_on='no'
-			if [ "$(chkconfig --list 2>/dev/null|grep ^${item}|grep ':on')" != "" ] ; then
+			if [ "$(chkconfig --list ${item} 2>/dev/null|grep ':on')" != "" ] ; then
 				svc_on='yes'
 			fi
 			#if [ "$(command -v systemctl)" != "" ] ; then
@@ -42,6 +48,19 @@ else
 				if [ "$(systemctl is-enabled ${item} 2>/dev/null)" == "enabled" ] ; then
 					svc_on='yes'
 				fi
+			fi
+
+			## KloxoNext - the configuration may be in the middle of a change: a running nginx is not
+			## stopped for one that it cannot start with (the end of the change asks for a restart too)
+			if [ "${svc_on}" == 'yes' ] && [ "${item}" == "nginx" ] && [ "$(pgrep -x nginx)" != "" ] ; then
+				for try in 1 2 3 4 5 6 ; do
+					nginx -t >/dev/null 2>&1 && break
+					if [ "${try}" == "6" ] ; then
+						echo "- nginx left running: its new configuration has errors, see 'nginx -t'"
+						continue 2
+					fi
+					sleep 1
+				done
 			fi
 
 			if [ "${svc_on}" == 'yes' ] ; then

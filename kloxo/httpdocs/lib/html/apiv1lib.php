@@ -27,6 +27,7 @@ class KnApiV1
 		array('GET', '/ping', null, 'ping'),
 		array('GET', '/plans', 'plans:read', 'plans'),
 		array('GET', '/dns-templates', 'plans:read', 'dnsTemplates'),
+		array('GET', '/php-versions', 'domains:read', 'phpVersions'),
 		array('GET', '/accounts', 'accounts:read', 'accounts'),
 		array('POST', '/accounts', 'accounts:write', 'createAccount'),
 		array('GET', '/accounts/{u}', 'accounts:read', 'account'),
@@ -37,7 +38,12 @@ class KnApiV1
 		array('POST', '/accounts/{u}/login', 'accounts:login', 'login'),
 		array('GET', '/accounts/{u}/domains', 'domains:read', 'domains'),
 		array('POST', '/accounts/{u}/domains', 'domains:write', 'addDomain'),
+		array('GET', '/accounts/{u}/domains/{d}', 'domains:read', 'domain'),
+		array('PATCH', '/accounts/{u}/domains/{d}', 'domains:write', 'changeDomain'),
 		array('DELETE', '/accounts/{u}/domains/{d}', 'domains:write', 'deleteDomain'),
+		array('GET', '/accounts/{u}/domains/{d}/ssl', 'domains:read', 'ssl'),
+		array('POST', '/accounts/{u}/domains/{d}/ssl', 'domains:write', 'requestSsl'),
+		array('DELETE', '/accounts/{u}/domains/{d}/ssl', 'domains:write', 'deleteSsl'),
 	);
 
 	public $token;
@@ -202,7 +208,7 @@ class KnApiV1
 		throw new KnApiError(404, 'not_found', 'There is no such address in the API');
 	}
 
-	/** the JSON body: only the fields in $types (name => string|bool), anything else is an error */
+	/** the JSON body: only the fields in $types (name => string|boolean|array), anything else is an error */
 	function body($types, $required = array())
 	{
 		$raw = (string)file_get_contents('php://input', false, null, 0, 65537);
@@ -321,6 +327,16 @@ class KnApiV1
 		return in_array('default.dnst.dnst', $list, true) ? 'default.dnst.dnst' : $list[0];
 	}
 
+	/** what the panel calls the PHP version $v ("8.4" or "default") on a server */
+	static function php($v, $server = 'localhost')
+	{
+		$list = KnPhp::choices($server);
+		self::need(isset($list[$v]), 'unknown_php_version',
+			"There is no PHP version '{$v}'; the server has: " . implode(', ', array_keys($list)));
+
+		return $list[$v];
+	}
+
 	/** an account under the one of the token, never that one or the administrator */
 	function target($name)
 	{
@@ -344,7 +360,7 @@ class KnApiV1
 	{
 		global $login;
 
-		$rows = self::rows('select nname, parent_clname, cttype, status, contactemail, ddate, resourceplan_used, default_domain, '
+		$rows = self::rows('select nname, parent_clname, cttype, status, contactemail, ddate, resourceplan_used, default_domain, php_selected, '
 			. 'priv_q_totaldisk_usage, used_q_totaldisk_usage, priv_q_traffic_usage, used_q_traffic_usage '
 			. 'from client' . (($name === null) ? '' : ' where nname = ' . self::str($name)));
 
@@ -403,6 +419,7 @@ class KnApiV1
 			'email' => (string)$r['contactemail'],
 			'plan' => ($plan === '') ? null : array('id' => $plan, 'name' => isset($plans[$plan]) ? $plans[$plan] : $plan),
 			'domain' => ((string)$r['default_domain'] !== '') ? $r['default_domain'] : null,
+			'php' => KnPhp::id($r['php_selected']),
 			'parent' => preg_replace('/^client-/', '', (string)$r['parent_clname']),
 			'created' => is_numeric($r['ddate']) ? gmdate('Y-m-d\TH:i:s\Z', (int)$r['ddate']) : null,
 			'usage' => array(
@@ -461,6 +478,17 @@ class KnApiV1
 		$this->send(200, array('data' => array_values((array)$login->getCommandResource('dnstemplate'))));
 	}
 
+	function phpVersions()
+	{
+		$out = array();
+
+		foreach (array_keys(KnPhp::choices()) as $id) {
+			$out[] = array('id' => (string)$id, 'version' => ($id === 'default') ? KnPhp::serverVersion() : (string)$id);
+		}
+
+		$this->send(200, array('data' => $out));
+	}
+
 	function accounts()
 	{
 		$page = self::query('page', '1');
@@ -496,7 +524,7 @@ class KnApiV1
 	function createAccount()
 	{
 		$d = $this->body(array('username' => 'string', 'password' => 'string', 'plan' => 'string', 'email' => 'string',
-			'domain' => 'string', 'type' => 'string', 'dns_template' => 'string', 'send_welcome' => 'boolean'),
+			'domain' => 'string', 'type' => 'string', 'dns_template' => 'string', 'php' => 'string', 'send_welcome' => 'boolean'),
 			array('username', 'password', 'plan', 'email'));
 
 		$name = $d['username'];
@@ -511,6 +539,10 @@ class KnApiV1
 		$p = array('action' => 'add', 'class' => 'client', 'name' => $name, 'v-type' => $type,
 			'v-password' => $d['password'], 'v-contactemail' => $d['email'], 'v-plan_name' => $this->plan($d['plan']),
 			'v-send_welcome_f' => empty($d['send_welcome']) ? 'off' : 'on');
+
+		if (isset($d['php'])) {
+			$p['v-php_selected'] = self::php($d['php']);
+		}
 
 		if (self::rows('select nname from client where nname = ' . self::str($name)) || (function_exists('posix_getpwnam') && posix_getpwnam($name))) {
 			throw new KnApiError(409, 'username_taken', 'This username is already in use on the server');
@@ -528,8 +560,8 @@ class KnApiV1
 
 	function changeAccount($name)
 	{
-		$d = $this->body(array('plan' => 'string', 'email' => 'string', 'password' => 'string'));
-		self::need(count($d) > 0, 'missing_field', 'Send at least one of: plan, email, password');
+		$d = $this->body(array('plan' => 'string', 'email' => 'string', 'password' => 'string', 'php' => 'string'));
+		self::need(count($d) > 0, 'missing_field', 'Send at least one of: plan, email, password, php');
 		$this->target($name);
 
 		// everything is checked before the first change
@@ -549,8 +581,31 @@ class KnApiV1
 			$do['password'] = array('v-password' => $d['password']);
 		}
 
+		$webs = array();
+
+		if (isset($d['php'])) {
+			$php = self::php($d['php']);
+
+			foreach ($this->domainRows($name) as $r) {
+				$web = $this->webOf($r['nname']);
+				$webs[] = array($web, $this->phpFor($web, $d['php']));
+			}
+		}
+
 		foreach ($do as $sub => $v) {
 			__cmd_desc_update(array('class' => 'client', 'name' => $name, 'subaction' => $sub) + $v);
+		}
+
+		if (isset($d['php'])) {
+			// for the domains that it has and for those that will be added
+			$o = $this->target($name);
+			$o->php_selected = $php;
+			$o->setUpdateSubaction();
+			$o->write();
+
+			foreach ($webs as $w) {
+				KnPhp::set($w[0], $w[1]);
+			}
 		}
 
 		$this->sendAccount($name);
@@ -602,12 +657,46 @@ class KnApiV1
 
 	function domainRows($name)
 	{
-		return self::rows('select nname, status from domain where parent_clname = ' . self::str("client-{$name}") . ' order by nname');
+		return self::rows('select d.nname, d.status, w.php_selected from domain d left join web w on w.nname = d.nname '
+			. 'where d.parent_clname = ' . self::str("client-{$name}") . ' order by d.nname');
 	}
 
 	static function domainData($r)
 	{
-		return array('domain' => $r['nname'], 'status' => ($r['status'] === 'off') ? 'suspended' : 'active');
+		return array('domain' => $r['nname'], 'status' => ($r['status'] === 'off') ? 'suspended' : 'active',
+			'php' => KnPhp::id($r['php_selected']));
+	}
+
+	/** the row of a domain of the account */
+	function ownDomain($name, $domain)
+	{
+		$this->target($name);
+
+		foreach ($this->domainRows($name) as $r) {
+			if ($r['nname'] === $domain) {
+				return $r;
+			}
+		}
+
+		throw new KnApiError(404, 'domain_not_found', 'The account has no such domain');
+	}
+
+	function webOf($domain)
+	{
+		$o = new Domain(null, 'localhost', $domain);
+		$o->get();
+
+		return $o->getObject('web');
+	}
+
+	/** the value of the panel for a PHP version, for this site */
+	function phpFor($web, $v)
+	{
+		if (!KnPhp::selectable($web)) {
+			throw new KnApiError(409, 'php_not_selectable', 'The web server uses one PHP version for all sites (PHP type without PHP-FPM)');
+		}
+
+		return self::php($v, $web->syncserver);
 	}
 
 	function freeDomain($domain)
@@ -627,7 +716,7 @@ class KnApiV1
 
 	function addDomain($name)
 	{
-		$d = $this->body(array('domain' => 'string', 'dns_template' => 'string', 'docroot' => 'string'), array('domain'));
+		$d = $this->body(array('domain' => 'string', 'dns_template' => 'string', 'docroot' => 'string', 'php' => 'string'), array('domain'));
 		$this->target($name);
 		$this->freeDomain($d['domain']);
 
@@ -639,19 +728,128 @@ class KnApiV1
 			$p['v-docroot'] = $d['docroot'];
 		}
 
+		if (isset($d['php'])) {
+			self::php($d['php']);
+		}
+
 		__cmd_desc_add($p);
-		$this->send(201, array('data' => array('domain' => $d['domain'], 'status' => 'active')));
+
+		if (isset($d['php'])) {
+			$web = $this->webOf($d['domain']);
+			KnPhp::set($web, $this->phpFor($web, $d['php']));
+		}
+
+		$this->send(201, array('data' => self::domainData($this->ownDomain($name, $d['domain']))));
+	}
+
+	function domain($name, $domain)
+	{
+		$this->send(200, array('data' => self::domainData($this->ownDomain($name, $domain))));
+	}
+
+	function changeDomain($name, $domain)
+	{
+		$d = $this->body(array('php' => 'string'), array('php'));
+		$this->ownDomain($name, $domain);
+		$web = $this->webOf($domain);
+		KnPhp::set($web, $this->phpFor($web, $d['php']));
+		$this->domain($name, $domain);
 	}
 
 	function deleteDomain($name, $domain)
 	{
-		$this->target($name);
+		$this->ownDomain($name, $domain);
+		__cmd_desc_delete(array('class' => 'domain', 'name' => $domain));
+		$this->send(204, null);
+	}
 
-		if (!in_array($domain, array_column($this->domainRows($name), 'nname'), true)) {
-			throw new KnApiError(404, 'domain_not_found', 'The account has no such domain');
+	// --------------------------------------------------------------------- certificates
+
+	function sendSsl($name, $domain, $status = 200)
+	{
+		$r = KnSsl::request($domain, $name);
+
+		$this->send($status, array('data' => array(
+			'certificate' => KnSsl::certificate($domain),
+			'request' => $r ? array('state' => $r['state'], 'names' => $r['names'],
+				'started' => gmdate('Y-m-d\TH:i:s\Z', $r['started']), 'error' => $r['error']) : null,
+		)));
+	}
+
+	function ssl($name, $domain)
+	{
+		$this->ownDomain($name, $domain);
+		$this->sendSsl($name, $domain);
+	}
+
+	/** Let's Encrypt needs up to a few minutes: the answer is 202 and GET tells how it went */
+	function requestSsl($name, $domain)
+	{
+		$d = $this->body(array('names' => 'array', 'force' => 'boolean'));
+		$this->ownDomain($name, $domain);
+		$names = null;
+
+		if (!empty($d['names'])) {
+			self::need(array_is_list($d['names']) && !array_filter($d['names'], function ($n) { return !is_string($n); }),
+				'invalid_field', 'names must be a list of host names');
+
+			try {
+				$names = sslcert::certNames($domain, $d['names']);
+			} catch (lxException $e) {
+				throw new KnApiError(422, 'invalid_name', "Not a name of a domain of this account: {$e->value}");
+			}
 		}
 
-		__cmd_desc_delete(array('class' => 'domain', 'name' => $domain));
+		if (($this->webOf($domain)->syncserver !== 'localhost') || !is_file(KnSsl::ACME)) {
+			throw new KnApiError(409, 'ssl_not_available', "This server cannot ask for certificates: the site is on a slave server, "
+				. "or acme.sh is missing (sh /script/acme.sh-installer)");
+		}
+
+		$r = KnSsl::request($domain, $name);
+
+		if ($r && ($r['state'] === 'issuing')) {
+			$this->sendSsl($name, $domain, 202);
+
+			return;
+		}
+
+		$cert = KnSsl::certificate($domain);
+
+		if ($cert && $cert['valid'] && empty($d['force'])) {
+			if ($cert['type'] !== 'letsencrypt') {
+				throw new KnApiError(409, 'has_certificate', "The domain has a certificate that is not from here ({$cert['type']}); send \"force\": true to replace it");
+			}
+
+			if (KnSsl::enough($cert, $names)) {
+				$this->sendSsl($name, $domain);
+
+				return;
+			}
+		}
+
+		if (!KnSsl::start($domain, $name, $names)) {
+			throw new KnApiError(500, 'internal_error', 'The request could not be saved');
+		}
+
+		$this->sendSsl($name, $domain, 202);
+	}
+
+	function deleteSsl($name, $domain)
+	{
+		$this->ownDomain($name, $domain);
+		$r = KnSsl::request($domain, $name);
+
+		if ($r && ($r['state'] === 'issuing')) {
+			throw new KnApiError(409, 'ssl_request_running', 'A certificate is being issued for this domain; wait for it to end');
+		}
+
+		if (!KnSsl::certificate($domain)) {
+			throw new KnApiError(404, 'no_certificate', 'The domain has no certificate');
+		}
+
+		$cert = $this->webOf($domain)->getFromList('sslcert', $domain);
+		$cert->delete();
+		$cert->was();
 		$this->send(204, null);
 	}
 }

@@ -70,7 +70,6 @@ $slist = $login->getList('sslcert');
 $sslpath = "/home/kloxo/ssl";
 $lepath = "/etc/letsencrypt";
 
-$apath = "/root/.acme.sh/";
 $spath = "/root/.startapi.sh";
 
 print("- Update for 'domain' SSL files\n");
@@ -81,11 +80,13 @@ foreach($slist as $b) {
 		$type = $b->add_type;
 
 		if ($type === 'letsencrypt') {
-			if (file_exists("{$apath}/{$dom}/ca.cer")) {
+			$adir = sslcert::acmeDir($dom, isset($b->ssl_data_b->key_bits_r) ? $b->ssl_data_b->key_bits_r : '');
+
+			if (file_exists("{$adir}/ca.cer")) {
 				print("  * Letsencrypt SSL file for '{$dom}'\n");
-				$b->text_key_content = file_get_contents("{$apath}/{$dom}/{$dom}.key");
-				$b->text_crt_content = file_get_contents("{$apath}/{$dom}/{$dom}.cer");
-				$b->text_ca_content  = file_get_contents("{$apath}/{$dom}/ca.cer");
+				$b->text_key_content = file_get_contents("{$adir}/{$dom}.key");
+				$b->text_crt_content = file_get_contents("{$adir}/{$dom}.cer");
+				$b->text_ca_content  = file_get_contents("{$adir}/ca.cer");
 				$b->text_ca_content .= "\n" . file_get_contents("{$kloxo_file_path}/letsencryptauthorityx3.pem");
 				$b->setUpdateSubaction();
 
@@ -117,7 +118,9 @@ foreach($slist as $b) {
 		// MR -- remove old data for domain in letsencrypt data
 		exec("'rm' -rf {$lepath}/{live,archive,renewal}/{$dom}-*");
 
-		exec("'rm' -f {$sslpath}/{$dom}{.key,.crt,.ca,.pem}");
+		foreach (array('key', 'crt', 'ca', 'pem') as $k) {
+			@unlink("{$sslpath}/{$dom}.{$k}");
+		}
 
 		if ($b->parent_domain) {
 			$par = $b->parent_domain;
@@ -125,9 +128,9 @@ foreach($slist as $b) {
 			$list = array('key', 'crt', 'ca', 'pem');
 
 			foreach ($list as $k => $v) {
-				if (file_exists("{$sslpath}/{$par}.{$v}")) {
+				if ((strpos($par, '/') === false) && file_exists("{$sslpath}/{$par}.{$v}")) {
 					print("  * SymLink SSL file for '{$dom}' from '{$par}'\n");
-					exec("ln -sf {$sslpath}/{$par}.{$v} {$sslpath}/{$dom}.{$v}");
+					symlink("{$sslpath}/{$par}.{$v}", "{$sslpath}/{$dom}.{$v}");
 				}
 			}
 		} else {
@@ -140,14 +143,15 @@ foreach($slist as $b) {
 
 			foreach($list as $k => $v) {
 				if (strpos($v, '-----BEGIN') !== false) {
-					exec("echo '{$v}' >{$sslpath}/{$dom}.{$k}");
+					// KloxoNext - the text comes from a client: never through a shell
+					sslcert::saveFile("{$sslpath}/{$dom}.{$k}", "{$v}\n");
 				}
 			}
 
 			print("  * SSL file for '{$dom}'\n");
 
 		//	exec("echo '{$keyc}\n{$crtc}\n{$cac}' >{$sslpath}/{$dom}.pem");
-			file_put_contents("{$sslpath}/{$dom}.pem", $pemc);
+			sslcert::saveFile("{$sslpath}/{$dom}.pem", $pemc);
 		}
 	/*
 		// MR -- disabled till full implementing in web

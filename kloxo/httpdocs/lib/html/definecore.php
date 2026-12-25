@@ -112,6 +112,8 @@ $gl_class_array["knpgui"] = "driver/pserver/pgsqlcorelib.php";
 // KloxoNext - API: tokens, REST API, Security > API Access
 $gl_class_array["knapi"] = "lib/html/apitokenlib.php";
 $gl_class_array["knapiv1"] = "lib/html/apiv1lib.php";
+$gl_class_array["knphp"] = "lib/html/apiweblib.php";
+$gl_class_array["knssl"] = "lib/html/apiweblib.php";
 $gl_class_array["apiaccess"] = "lib/html/apiaccesslib.php";
 // KloxoNext - antivirus (Admin > Security > Antivirus, Client > Virus Alerts)
 $gl_class_array["knclam"] = "driver/pserver/clamavlib.php";

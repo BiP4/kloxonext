@@ -66,6 +66,26 @@ paths:
                 properties:
                   data: {type: array, items: {type: string}}
         default: {$ref: "#/components/responses/Error"}
+  /php-versions:
+    get:
+      operationId: listPhpVersions
+      summary: PHP versions that sites can use (domains:read)
+      responses:
+        "200":
+          description: "Versions; default is the one of the server"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: {type: string, example: default}
+                        version: {type: string, example: "8.5"}
+        default: {$ref: "#/components/responses/Error"}
   /accounts:
     get:
       operationId: listAccounts
@@ -110,6 +130,7 @@ paths:
                 domain: {type: string, description: "First domain, without www."}
                 type: {type: string, enum: [customer, reseller], default: customer}
                 dns_template: {type: string}
+                php: {type: string, description: "id from /php-versions, for this domain and those added later"}
                 send_welcome: {type: boolean, default: false}
       responses:
         "201": {$ref: "#/components/responses/Account"}
@@ -125,7 +146,7 @@ paths:
         default: {$ref: "#/components/responses/Error"}
     patch:
       operationId: changeAccount
-      summary: Change plan, e-mail or password (accounts:write)
+      summary: Change plan, e-mail, password or PHP version (accounts:write)
       requestBody:
         required: true
         content:
@@ -138,6 +159,7 @@ paths:
                 plan: {type: string}
                 email: {type: string, format: email}
                 password: {type: string}
+                php: {type: string, description: "id from /php-versions, for all its domains and those added later"}
       responses:
         "200": {$ref: "#/components/responses/Account"}
         default: {$ref: "#/components/responses/Error"}
@@ -218,23 +240,74 @@ paths:
                 domain: {type: string}
                 docroot: {type: string, description: Folder of the site}
                 dns_template: {type: string}
+                php: {type: string, description: "id from /php-versions"}
       responses:
-        "201":
-          description: The domain
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  data: {$ref: "#/components/schemas/Domain"}
+        "201": {$ref: "#/components/responses/Domain"}
         default: {$ref: "#/components/responses/Error"}
   /accounts/{username}/domains/{domain}:
     parameters:
       - {$ref: "#/components/parameters/username"}
       - {name: domain, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: getDomain
+      summary: One domain (domains:read)
+      responses:
+        "200": {$ref: "#/components/responses/Domain"}
+        default: {$ref: "#/components/responses/Error"}
+    patch:
+      operationId: changeDomain
+      summary: PHP version of a domain (domains:write)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [php]
+              properties:
+                php: {type: string, description: "id from /php-versions"}
+      responses:
+        "200": {$ref: "#/components/responses/Domain"}
+        default: {$ref: "#/components/responses/Error"}
     delete:
       operationId: deleteDomain
       summary: Delete a domain with its site and mail (domains:write)
+      responses:
+        "204": {description: Deleted}
+        default: {$ref: "#/components/responses/Error"}
+  /accounts/{username}/domains/{domain}/ssl:
+    parameters:
+      - {$ref: "#/components/parameters/username"}
+      - {name: domain, in: path, required: true, schema: {type: string}}
+    get:
+      operationId: getSsl
+      summary: Certificate of a domain and the last request for one (domains:read)
+      responses:
+        "200": {$ref: "#/components/responses/Ssl"}
+        default: {$ref: "#/components/responses/Error"}
+    post:
+      operationId: requestSsl
+      summary: Ask Let's Encrypt for a certificate, in the background (domains:write)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                names:
+                  type: array
+                  items: {type: string}
+                  description: Names besides the domain, of domains of the same account; without it, the usual ones that lead to the server
+                force: {type: boolean, description: "Issue it again, or replace an uploaded or linked certificate"}
+      responses:
+        "200": {$ref: "#/components/responses/Ssl"}
+        "202": {$ref: "#/components/responses/Ssl"}
+        default: {$ref: "#/components/responses/Error"}
+    delete:
+      operationId: deleteSsl
+      summary: Remove the certificate of a domain (domains:write)
       responses:
         "204": {description: Deleted}
         default: {$ref: "#/components/responses/Error"}
@@ -255,6 +328,22 @@ components:
             type: object
             properties:
               data: {$ref: "#/components/schemas/Account"}
+    Domain:
+      description: The domain
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data: {$ref: "#/components/schemas/Domain"}
+    Ssl:
+      description: "The certificate and the last request; 202: it is being issued, ask with GET how it went"
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              data: {$ref: "#/components/schemas/Ssl"}
     Error:
       description: Refused or failed
       content:
@@ -280,6 +369,31 @@ components:
       properties:
         domain: {type: string}
         status: {type: string, enum: [active, suspended]}
+        php: {type: string, description: "id from /php-versions", example: default}
+    Ssl:
+      type: object
+      properties:
+        certificate:
+          type: object
+          nullable: true
+          properties:
+            type: {type: string, enum: [letsencrypt, uploaded, linked, self-signed]}
+            issuer: {type: string, nullable: true}
+            names: {type: array, items: {type: string}}
+            valid_from: {type: string, format: date-time, nullable: true}
+            valid_until: {type: string, format: date-time, nullable: true}
+            valid: {type: boolean}
+        request:
+          type: object
+          nullable: true
+          properties:
+            state: {type: string, enum: [issuing, issued, failed]}
+            names:
+              type: array
+              nullable: true
+              items: {type: string}
+            started: {type: string, format: date-time}
+            error: {type: string, nullable: true}
     Account:
       type: object
       properties:
@@ -291,6 +405,7 @@ components:
           allOf: [{$ref: "#/components/schemas/Plan"}]
           nullable: true
         domain: {type: string, nullable: true}
+        php: {type: string, description: PHP version of the domains that will be added, example: default}
         parent: {type: string}
         created: {type: string, format: date-time, nullable: true}
         usage:

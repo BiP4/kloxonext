@@ -30,11 +30,11 @@ class KnApi
 
 	static $scopes = array(
 		'accounts:read' => 'See the accounts, their plan, status and usage',
-		'accounts:write' => 'Create accounts, suspend and unsuspend them, change plan, password and e-mail',
+		'accounts:write' => 'Create accounts, suspend and unsuspend them, change plan, password, e-mail and PHP version',
 		'accounts:delete' => 'Delete accounts, with their sites and mail',
 		'accounts:login' => 'Make one-time links that log in to an account',
-		'domains:read' => 'See the domains of the accounts',
-		'domains:write' => 'Add and delete domains',
+		'domains:read' => 'See the domains of the accounts, their PHP version and SSL certificate',
+		'domains:write' => 'Add and delete domains, set their PHP version and SSL certificate',
 		'plans:read' => 'See the resource plans and the DNS templates',
 	);
 

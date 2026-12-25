@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # KloxoNext - API tests, run inside a test container (makes and deletes the accounts apit*):
-#   docker cp tests/apitest.py kn-e2e:/root/ && docker exec kn-e2e python3 /root/apitest.py <admin password>
-import glob, json, os, re, ssl, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+#   docker cp tests/apitest.py kn-e2e:/root/ && docker cp tests/acmeserver.py kn-e2e:/root/
+#   docker exec kn-e2e python3 /root/apitest.py <admin password>
+import glob, json, os, re, shutil, socket, ssl, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 
 K = '/usr/local/lxlabs/kloxo'
 IP = subprocess.check_output(['hostname', '-I'], text=True).split()[0]
@@ -83,6 +84,9 @@ unlock()
 mode = cli('legacy').split(':')[1].split()[0]
 full = token('test full')
 
+for u in ('apitone', 'apittwo', 'apitres', 'apitold'):   # left by a run that was stopped
+    api(full, 'DELETE', '/accounts/%s?recursive=1' % u)
+
 print('- authentication')
 ok('a good token', api(full, 'GET', '/ping')[0] == 200, api(full, 'GET', '/ping'))
 ok('no token', err(api('', 'GET', '/ping')) == (401, 'invalid_token'))
@@ -157,6 +161,176 @@ ok('deleted', api(full, 'DELETE', '/accounts/apitone/domains/apit2.test')[0] == 
 ok('domain of nobody', err(api(full, 'DELETE', '/accounts/apitone/domains/x.test')) == (404, 'domain_not_found'))
 ok('wrong method, wrong address', api(full, 'PUT', '/accounts')[0] == 405 and api(full, 'GET', '/nothing')[0] == 404)
 
+print('- PHP version')
+KP = '/opt/configs/php-fpm/sock/'
+
+
+def site(name, path='/v.php', port=80):
+    """the answer of the web server of the container for a site ('' while it restarts)"""
+    try:
+        s = socket.create_connection((IP, port), 30)
+        return ask(s, name, path, port)
+    except OSError:
+        return b'' if port == 443 else ''
+
+
+def ask(s, name, path, port):
+    if port == 443:
+        c = ssl._create_unverified_context()
+        s = c.wrap_socket(s, server_hostname=name)
+        return s.getpeercert(True)
+    s.sendall(('GET %s HTTP/1.0\r\nHost: %s\r\n\r\n' % (path, name)).encode())
+    b = b''
+    while True:
+        x = s.recv(65536)
+        if not x:
+            return b.partition(b'\r\n\r\n')[2].decode('utf-8', 'replace').strip()
+        b += x
+
+
+def wait(f, seconds=60):
+    end = time.time() + seconds
+    while not f() and time.time() < end:
+        time.sleep(1)
+    return f()
+
+
+def page(name):
+    d = '/home/apitone/%s' % sql("select docroot from web where nname='%s'" % name)
+    open(d + '/v.php', 'w').write('<?php echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
+    shutil.chown(d + '/v.php', 'apitone', 'apitone')
+
+
+r = api(full, 'GET', '/php-versions')
+vers = [x['id'] for x in r[1].get('data', [])]
+default = r[1]['data'][0]['version']
+other = [x for x in vers if x not in ('default', default)]
+ok('versions: %s, default %s' % (', '.join(vers), default), vers[0] == 'default' and re.match(r'\d\.\d+$', default), r)
+ok('a new account has the default one', api(full, 'GET', '/accounts/apitone')[1]['data']['php'] == 'default'
+   and api(full, 'GET', '/accounts/apitone/domains/apitone.test')[1]['data'] == {'domain': 'apitone.test', 'status': 'active', 'php': 'default'})
+for v in ('9.9', 'php84m', "8.4'; return 200; #", ''):
+    ok('refused: %r' % v, api(full, 'PATCH', '/accounts/apitone/domains/apitone.test', {'php': v})[0] == 422)
+ok('refused for the account and for new ones', err(api(full, 'PATCH', '/accounts/apitone', {'php': '9.9'})) == (422, 'unknown_php_version')
+   and err(api(full, 'POST', '/accounts/apitone/domains', {'domain': 'apit4.test', 'php': '9.9'})) == (422, 'unknown_php_version')
+   and err(api(full, 'POST', '/accounts', dict(new, username='apittwo', domain='apit5.test', php='9.9'))) == (422, 'unknown_php_version')
+   and sql("select count(*) from domain where nname in ('apit4.test', 'apit5.test')") == '0')
+ok('domain of nobody', err(api(full, 'PATCH', '/accounts/apitone/domains/x.test', {'php': 'default'})) == (404, 'domain_not_found'))
+page('apitone.test')
+ok('the site runs with %s' % default, wait(lambda: site('apitone.test') == default), site('apitone.test')[:200])
+if other:
+    v = other[-1]
+    r = api(full, 'PATCH', '/accounts/apitone/domains/apitone.test', {'php': v})
+    ok('domain changed to %s' % v, r[0] == 200 and r[1]['data']['php'] == v, r)
+    ok('  the site runs with it', wait(lambda: site('apitone.test') == v), site('apitone.test')[:200])
+    r = api(full, 'POST', '/accounts/apitone/domains', {'domain': 'apit4.test', 'php': v})
+    ok('new domain with it', r[0] == 201 and r[1]['data']['php'] == v, r)
+    r = api(full, 'PATCH', '/accounts/apitone/domains/apitone.test', {'php': 'default'})
+    ok('back to the default one', r[1]['data']['php'] == 'default' and wait(lambda: site('apitone.test') == default), r)
+    r = api(full, 'PATCH', '/accounts/apitone', {'php': v})
+    ok('the whole account', r[0] == 200 and r[1]['data']['php'] == v
+       and [x['php'] for x in api(full, 'GET', '/accounts/apitone/domains')[1]['data']] == [v, v], r)
+    r = api(full, 'POST', '/accounts/apitone/domains', {'domain': 'apit5.test'})
+    ok('  and the domains added later', r[1].get('data', {}).get('php') == v, r)
+    page('apit5.test')
+    ok('  their sites run with it', wait(lambda: (site('apitone.test'), site('apit5.test')) == (v, v)), site('apit5.test')[:200])
+    sql("update web set php_selected='x$(id)' where nname='apit5.test'")
+    subprocess.run(['sh', '/script/fixweb', '--domain=apit5.test'], capture_output=True)
+    ok('a bad value never reaches the web server', 'x$(id)' not in ''.join(open(f, errors='replace').read() for f in glob.glob('/opt/configs/*/conf/domains/apit5.test.conf')))
+    api(full, 'PATCH', '/accounts/apitone', {'php': 'default'})
+    api(full, 'DELETE', '/accounts/apitone/domains/apit4.test')
+else:
+    print('  (only one PHP version here: changing it is not tested)')
+    api(full, 'POST', '/accounts/apitone/domains', {'domain': 'apit5.test'})
+unlock()
+
+print('- SSL certificate (tests/acmeserver.py instead of Let\'s Encrypt)')
+ACME = '/root/.acme.sh'
+S = '/accounts/apitone/domains/apitone.test/ssl'
+own = [f for f in ('/etc/hosts', ACME + '/account.conf')]
+saved = {f: open(f).read() for f in own}
+hadca = os.path.isdir(ACME + '/ca')
+srv = subprocess.Popen([sys.executable, os.path.dirname(os.path.abspath(__file__)) + '/acmeserver.py', '14000', '/root/acmetest'])
+try:
+    open('/etc/hosts', 'a').write('\n%s apitone.test www.apitone.test mail.apitone.test apit5.test\n203.0.113.9 stats.apitone.test\n' % IP)
+    open(ACME + '/account.conf', 'a').write("\nDEFAULT_ACME_SERVER='http://127.0.0.1:14000/directory'\n")
+    wait(lambda: not socket.socket().connect_ex(('127.0.0.1', 14000)), 20)
+    tries = lambda: json.loads(http('GET', 'http://127.0.0.1:14000/orders')[1])
+
+    def done(p=S):
+        wait(lambda: api(full, 'GET', p)[1]['data']['request']['state'] != 'issuing', 120)
+        return api(full, 'GET', p)[1]['data']
+
+    ok('none yet', api(full, 'GET', S) == (200, {'data': {'certificate': None, 'request': None}}), api(full, 'GET', S))
+    ok('nothing to delete', err(api(full, 'DELETE', S)) == (404, 'no_certificate'))
+    for n in ('knca.test', 'apitone.test.example.com', 'example.com', 'test', '*.apitone.test', 'a;id.apitone.test', 'a$(id).apitone.test', '-x.apitone.test', 'www.apitone.test\n'):
+        r = api(full, 'POST', S, {'names': ['apitone.test', n]})
+        ok('name refused: %r' % n, err(r) == (422, 'invalid_name') or (n.endswith('\n') and r[0] == 202), r)
+        if r[0] == 202:
+            done()
+            api(full, 'DELETE', S)
+    ok('names that are not text', err(api(full, 'POST', S, {'names': [1]})) == (422, 'invalid_field') and err(api(full, 'POST', S, {'names': 'x'})) == (422, 'invalid_field'))
+    r = api(full, 'POST', S, {'names': ['stats.apitone.test']})
+    ok('request accepted', r[0] == 202 and r[1]['data']['request']['state'] == 'issuing', r)
+    ok('  not deleted while it runs', err(api(full, 'DELETE', S)) == (409, 'ssl_request_running'))
+    r = done()
+    ok('a name that leads elsewhere: failed, with the reason', r['certificate'] is None and r['request']['state'] == 'failed'
+       and 'stats.apitone.test' in str(r['request']['error']) and not re.search(r'[<>"$]', r['request']['error']), r)
+    print('      %s' % r['request']['error'])
+    r = api(full, 'POST', S)
+    ok('usual names', r[0] == 202, r)
+    r = done()
+    c = r['certificate'] or {}
+    ok('issued for the names that lead here', r['request']['state'] == 'issued' and c.get('type') == 'letsencrypt' and c['valid']
+       and sorted(c['names']) == ['apitone.test', 'mail.apitone.test', 'www.apitone.test'], r)
+    der = lambda n: ssl.DER_cert_to_PEM_cert(site(n, port=443)).split()
+    disk = lambda n: open('/home/kloxo/ssl/%s.crt' % n).read().split()
+    ok('  the site answers with it', wait(lambda: der('apitone.test') == disk('apitone.test')))
+    ok('  the key is only for root', [os.stat('/home/kloxo/ssl/apitone.test.' + k).st_mode & 0o777 for k in ('key', 'pem')] == [0o600, 0o600])
+    n = len(tries())
+    ok('not asked again while it is good', api(full, 'POST', S)[0] == 200 and api(full, 'POST', S, {'names': ['www.apitone.test']})[0] == 200 and len(tries()) == n)
+    old1 = disk('apitone.test')
+    api(full, 'POST', S, {'names': ['stats.apitone.test']})
+    r = done()
+    ok('a request that fails keeps the certificate', r['request']['state'] == 'failed' and r['certificate']['valid'] and disk('apitone.test') == old1
+       and der('apitone.test') == old1, r)
+    api(full, 'POST', S, {'names': ['mail.apitone.test'], 'force': True})
+    r = done()
+    ok('replaced, with other names', r['request']['state'] == 'issued' and sorted(r['certificate']['names']) == ['apitone.test', 'mail.apitone.test']
+       and disk('apitone.test') != old1 and wait(lambda: der('apitone.test') == disk('apitone.test')), r)
+    first = disk('apitone.test')
+    ok('  saved in the panel too', sql("select text_crt_content from sslcert where nname='apitone.test'").replace('\\n', '\n').split() == first)
+    subprocess.run(['sh', '/script/fixssl'], capture_output=True)
+    ok('  the weekly job keeps it', disk('apitone.test') == first and os.stat('/home/kloxo/ssl/apitone.test.key').st_mode & 0o777 == 0o600)
+
+    # a certificate made in another way: a link to the one above
+    T = '/accounts/apitone/domains/apit5.test/ssl'
+    for k in ('key', 'crt', 'ca', 'pem'):
+        os.symlink('/home/kloxo/ssl/apitone.test.' + k, '/home/kloxo/ssl/apit5.test.' + k)
+    sql("insert into sslcert (nname, parent_clname, certname, add_type, parent_domain, syncserver) values ('apit5.test', 'web-apit5.test', 'apit5.test', 'link', 'apitone.test', 'localhost')")
+    r = api(full, 'GET', T)
+    ok('a linked certificate is shown', r[1]['data']['certificate']['type'] == 'linked', r)
+    ok('  and not replaced without force', err(api(full, 'POST', T)) == (409, 'has_certificate'))
+    r = api(full, 'POST', T, {'force': True})
+    r = done(T)
+    ok('  replaced with force, the other domain keeps its own', r['request']['state'] == 'issued' and r['certificate']['names'] == ['apit5.test']
+       and disk('apitone.test') == first and not os.path.islink('/home/kloxo/ssl/apit5.test.key'), r)
+    ok('deleted', api(full, 'DELETE', S)[0] == 204 and api(full, 'GET', S)[1]['data'] == {'certificate': None, 'request': None}
+       and not glob.glob('/home/kloxo/ssl/apitone.test.*') and not os.path.exists(ACME + '/apitone.test'))
+    t = token('test noscope', '--permissions=domains:read')
+    ok('permission needed', err(api(t, 'POST', S)) == (403, 'missing_permission') and err(api(t, 'PATCH', S[:-4], {'php': 'default'})) == (403, 'missing_permission')
+       and api(t, 'GET', S)[0] == 200)
+finally:
+    for f in own:
+        open(f, 'w').write(saved[f])
+    srv.terminate()
+    shutil.rmtree('/root/acmetest', ignore_errors=True)
+    for f in glob.glob(ACME + '/ca/127.0.0.1*') + ([] if hadca else [ACME + '/ca']):
+        shutil.rmtree(f, ignore_errors=True)
+api(full, 'DELETE', '/accounts/apitone/domains/apit5.test')
+ok('its certificate is deleted with the domain', not glob.glob('/home/kloxo/ssl/apit5.test.*') and not os.path.exists(ACME + '/apit5.test')
+   and sql("select count(*) from sslcert where nname like 'apit%'") == '0')
+unlock()
+
 print('- login link')
 r = api(full, 'POST', '/accounts/apitone/login')
 link = r[1].get('data', {}).get('url', '')
@@ -173,7 +347,8 @@ print('- reseller')
 ok('created', api(full, 'POST', '/accounts', dict(new, username='apitres', type='reseller', domain='apitres.test'))[0] == 201)
 res = token('test reseller', '--account=apitres')
 ok('sees no account of others', api(res, 'GET', '/accounts')[1].get('data') == [], api(res, 'GET', '/accounts'))
-for m, p, b in (('GET', '', None), ('PATCH', '', {'password': 'Api-Test-2028'}), ('DELETE', '', None), ('POST', '/suspend', None), ('POST', '/login', None), ('GET', '/domains', None)):
+for m, p, b in (('GET', '', None), ('PATCH', '', {'password': 'Api-Test-2028'}), ('DELETE', '', None), ('POST', '/suspend', None), ('POST', '/login', None), ('GET', '/domains', None),
+                ('PATCH', '/domains/apitone.test', {'php': 'default'}), ('POST', '/domains/apitone.test/ssl', None), ('DELETE', '/domains/apitone.test/ssl', None)):
     ok('not an account of others: %s %s' % (m, p), err(api(res, m, '/accounts/apitone' + p, b)) == (404, 'account_not_found'))
 ok('not its own account', err(api(res, 'PATCH', '/accounts/apitres', {'plan': two['id']})) == (404, 'account_not_found'))
 o = old('apitres', res, action='update', **{'class': 'client', 'name': 'apitres', 'subaction': 'limit', 'v_priv_s_client_num': '9999'})
@@ -230,8 +405,11 @@ ok('  the new API too', err(api(full, 'GET', '/ping')) == (429, 'too_many_attemp
 unlock()
 
 print('- the end')
+os.makedirs('/var/lib/kloxo-ssl', exist_ok=True)
+open('/var/lib/kloxo-ssl/apitone.test.json', 'w').write('{}')
 ok('account deleted', api(full, 'DELETE', '/accounts/apitone')[0] == 204 and not os.path.exists('/home/apitone')
    and sql("select count(*) from domain where nname like 'apit%'") == '0')
+ok('  with the state of its certificate requests', not glob.glob('/var/lib/kloxo-ssl/apit*'), glob.glob('/var/lib/kloxo-ssl/apit*'))
 cli('legacy', mode)
 for i in made:
     cli('revoke', i)

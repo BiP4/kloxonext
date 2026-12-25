@@ -1,7 +1,8 @@
 # KloxoNext API
 
 Billing platforms and other programs manage hosting accounts through the API of the panel: they
-create, suspend and delete accounts, change plans and passwords, read the usage and log clients in.
+create, suspend and delete accounts, change plans and passwords, choose the PHP version, turn on SSL
+certificates, read the usage and log clients in.
 
 | You have | Use |
 |---|---|
@@ -32,11 +33,11 @@ the panel, **Security > API Access** (the administrator and resellers have this 
 | Permission | Allows |
 |---|---|
 | `accounts:read` | see the accounts, their plan, status and usage |
-| `accounts:write` | create, suspend and unsuspend accounts, change plan, password and e-mail |
+| `accounts:write` | create, suspend and unsuspend accounts, change plan, password, e-mail and PHP version |
 | `accounts:delete` | delete accounts, with their sites and mail |
 | `accounts:login` | make one-time links that log in to an account |
-| `domains:read` | see the domains of the accounts |
-| `domains:write` | add and delete domains |
+| `domains:read` | see the domains of the accounts, their PHP version and SSL certificate |
+| `domains:write` | add and delete domains, set their PHP version and SSL certificate |
 | `plans:read` | see the resource plans and the DNS templates |
 
 A token of a reseller reaches only the accounts under that reseller. No token can change the account
@@ -181,6 +182,7 @@ curl -H "Authorization: Bearer $TOKEN" https://panel.example.com:7777/api/v1/pin
 | `GET /ping` | - | 200, what the token is and may do |
 | `GET /plans` | `plans:read` | 200, resource plans: `id`, `name` |
 | `GET /dns-templates` | `plans:read` | 200, names of the DNS templates |
+| `GET /php-versions` | `domains:read` | 200, PHP versions that sites can use |
 | `GET /accounts` | `accounts:read` | 200, accounts |
 | `POST /accounts` | `accounts:write` | 201, the new account |
 | `GET /accounts/{username}` | `accounts:read` | 200, the account |
@@ -191,7 +193,12 @@ curl -H "Authorization: Bearer $TOKEN" https://panel.example.com:7777/api/v1/pin
 | `POST /accounts/{username}/login` | `accounts:login` | 201, one-time link |
 | `GET /accounts/{username}/domains` | `domains:read` | 200, domains |
 | `POST /accounts/{username}/domains` | `domains:write` | 201, the new domain |
+| `GET /accounts/{username}/domains/{domain}` | `domains:read` | 200, the domain |
+| `PATCH /accounts/{username}/domains/{domain}` | `domains:write` | 200, the changed domain |
 | `DELETE /accounts/{username}/domains/{domain}` | `domains:write` | 204 |
+| `GET /accounts/{username}/domains/{domain}/ssl` | `domains:read` | 200, the certificate and the last request |
+| `POST /accounts/{username}/domains/{domain}/ssl` | `domains:write` | 202, a Let's Encrypt certificate is being issued |
+| `DELETE /accounts/{username}/domains/{domain}/ssl` | `domains:write` | 204 |
 
 ### Create an account
 
@@ -210,12 +217,13 @@ curl -X POST https://panel.example.com:7777/api/v1/accounts \
 | `domain` | first domain, without `www.`; international names in the `xn--` form |
 | `type` | `customer` (default) or `reseller` |
 | `dns_template` | from `/dns-templates`; without it, the default one |
+| `php` | from `/php-versions`; without it, the one of the server |
 | `send_welcome` | `true`: the panel sends its welcome message |
 
 ```json
 {"data":{"username":"john","type":"customer","status":"active","email":"john@example.com",
  "plan":{"id":"basic_10gb___client-admin","name":"Basic_10GB"},"domain":"example.com",
- "parent":"admin","created":"2026-12-25T19:02:33Z",
+ "php":"default","parent":"admin","created":"2026-12-25T19:02:33Z",
  "usage":{"disk_mb":0,"disk_limit_mb":10240,"traffic_mb":0,"traffic_limit_mb":null}}}
 ```
 
@@ -224,7 +232,7 @@ least 60 seconds.
 
 ### Change an account
 
-`PATCH /accounts/{username}` with one or more of `plan`, `email`, `password`.
+`PATCH /accounts/{username}` with one or more of `plan`, `email`, `password`, [`php`](#php-version).
 
 ### List accounts
 
@@ -244,8 +252,75 @@ the browser of the client to `url` right away: it works once, for 60 seconds.
 
 ### Domains
 
-`POST /accounts/{username}/domains` with `domain`, and optionally `docroot` (folder of the site) and
-`dns_template`.
+`POST /accounts/{username}/domains` with `domain`, and optionally `docroot` (folder of the site),
+`dns_template` and `php`.
+
+```json
+{"data":{"domain":"example.com","status":"active","php":"8.4"}}
+```
+
+### PHP version
+
+`GET /php-versions` lists the versions installed on the server. `default` is the version of the
+server: a site set to it changes when the administrator changes that one.
+
+```json
+{"data":[{"id":"default","version":"8.5"},{"id":"8.4","version":"8.4"},{"id":"8.5","version":"8.5"}]}
+```
+
+Only `default` is there while *Multiple PHP* is off in the settings of the web server.
+
+```bash
+# one domain
+curl -X PATCH https://panel.example.com:7777/api/v1/accounts/john/domains/example.com \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"php":"8.4"}'
+
+# all the domains of an account, and those added to it later
+curl -X PATCH https://panel.example.com:7777/api/v1/accounts/john \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"php":"8.4"}'
+```
+
+A domain can be changed on its own afterwards, here or in the panel (*Domain > Web Features*).
+`php` of an account is the version for new domains; each domain shows its own. The change takes
+effect in a few seconds, when the web server restarts.
+
+### SSL certificate
+
+`POST /accounts/{username}/domains/{domain}/ssl` asks Let's Encrypt for a certificate and installs it for
+the site, the mail names and the panel. The body may be empty:
+
+```bash
+curl -X POST https://panel.example.com:7777/api/v1/accounts/john/domains/example.com/ssl \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+| Field | |
+|---|---|
+| `names` | names in the certificate besides the domain: subdomains of it, or other domains of the same account. Without it: `www`, `cp`, `stats`, `webmail` and `mail` of the domain and of its parked domains, those that lead to the same address as the domain |
+| `force` | `true`: issue it again, or replace a certificate that was uploaded or linked |
+
+The domain must already lead to the server (DNS) and port 80 must be open. Issuing takes from a few
+seconds to a few minutes, so the answer is `202`; ask with `GET` every few seconds until `state` is no
+longer `issuing`:
+
+```json
+{"data":{
+ "certificate":{"type":"letsencrypt","issuer":"Let's Encrypt","names":["example.com","www.example.com"],
+  "valid_from":"2026-12-25T18:00:00Z","valid_until":"2027-03-25T18:00:00Z","valid":true},
+ "request":{"state":"issued","names":["example.com","www.example.com"],
+  "started":"2026-12-25T18:59:40Z","error":null}}}
+```
+
+- `certificate` is the one installed now, or `null`. Its `type` is `letsencrypt`, `uploaded`, `linked`
+  or `self-signed`.
+- `request` is the last request made through the API, or `null`: `issuing`, `issued` or `failed`, with
+  the reason in `error`. A request that fails leaves the old certificate in place.
+- When the domain already has a Let's Encrypt certificate with those names, valid for more than 30
+  days, the answer is `200` and nothing is issued. Let's Encrypt limits how often it issues the same
+  certificate, so use `force` only when it is needed.
+- The server renews the certificates by itself.
+
+`DELETE` removes the certificate, whatever its type; the site goes back to the one of the server.
 
 ### Errors
 
@@ -260,11 +335,11 @@ Decide by `code`; `message` is for people and may change.
 | 400 | `invalid_json` |
 | 401 | `invalid_token`, `token_expired` |
 | 403 | `address_not_allowed`, `missing_permission`, `account_disabled`, `https_required` |
-| 404 | `not_found`, `account_not_found`, `domain_not_found` |
+| 404 | `not_found`, `account_not_found`, `domain_not_found`, `no_certificate` |
 | 405 | `method_not_allowed` |
-| 409 | `username_taken`, `domain_taken`, `has_accounts`, `account_suspended`, `quota_exceeded` |
+| 409 | `username_taken`, `domain_taken`, `has_accounts`, `account_suspended`, `quota_exceeded`, `php_not_selectable`, `has_certificate`, `ssl_request_running`, `ssl_not_available` |
 | 413 | `too_large` |
-| 422 | `missing_field`, `unknown_field`, `invalid_field`, `invalid_username`, `invalid_password`, `invalid_email`, `invalid_domain`, `invalid_type`, `invalid_page`, `invalid_status`, `unknown_plan`, `unknown_dns_template`, `no_dns_template`, or another reason of the panel |
+| 422 | `missing_field`, `unknown_field`, `invalid_field`, `invalid_username`, `invalid_password`, `invalid_email`, `invalid_domain`, `invalid_type`, `invalid_page`, `invalid_status`, `unknown_plan`, `unknown_dns_template`, `no_dns_template`, `unknown_php_version`, `invalid_name`, or another reason of the panel |
 | 429 | `too_many_attempts`, `rate_limited` |
 | 500 | `internal_error`, details in `log/php-exceptions.log` on the server |
 | 503 | `slave_server`: use the API of the master |
@@ -312,4 +387,5 @@ try {
 | This token does not have the permission ... | make a token with that permission |
 | Too many failed logins | wait ten minutes, then check the token |
 | `__error_use_an_api_token_as_password` | the old API accepts tokens only: put a token in the password field |
+| `create certificate failed` ... in `error` of a certificate | the reason of Let's Encrypt follows; most often a name does not lead to this server yet, or port 80 is closed. All of it is in `/var/log/acme.sh/acme.sh.log` |
 | no answer at all | open port 7777 in the firewall for the address of the program |

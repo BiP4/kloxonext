@@ -750,6 +750,13 @@ class Domaind extends DomainBase
 		$rp = $this->getRealClientParentO();
 		$web->customer_name = $rp->getPathFromName('nname');
 
+		// KloxoNext - the PHP version chosen for the account, if the server still has it
+		if (!empty($rp->php_selected) && in_array($rp->php_selected, KnPhp::choices($web->syncserver), true)) {
+			$web->php_selected = $rp->php_selected;
+		}
+
+		KnPhp::poolLater($rp->nname);
+
 		$mmail->systemuser = $web->username;
 
 		$this->mmailpserver = $mmail->syncserver;

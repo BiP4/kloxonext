@@ -305,12 +305,15 @@ class SslCert extends Lxdb
 
 	function updatessl_hypervm($param)
 	{
+		self::onlyAdmin();
 		$this->updateSetProgramSSL($param);
 	}
 
 	function updatessl_kloxo($param)
 	{
 		global $login, $sgbl;
+
+		self::onlyAdmin();
 
 		$parent = $this->getParentO();
 
@@ -377,11 +380,20 @@ class SslCert extends Lxdb
 			$stpath = "/root/.startapi.sh";
 			
 			// JP -- big error here where $name had wildcard after it causing matching and deleting of similar domain names
-			exec("'rm' -rf {$acpath}/{$name}");
-			exec("'rm' -rf {$lepath}/{live,archive,renewal}/{$name} {$spath}/{$name}{.ca,_acme.sh,.ca,.crt,.key,.pem}");
+			exec("'rm' -rf {$acpath}/{$name} {$acpath}/{$name}_ecc");
+			exec("'rm' -rf {$lepath}/live/{$name} {$lepath}/archive/{$name} {$lepath}/renewal/{$name}");
+
+			// one by one: {a,b} of bash means nothing to the sh of Ubuntu
+			foreach (array('.ca', '.crt', '.csr', '.key', '_acme.sh') as $k) {
+				@unlink("{$spath}/{$name}{$k}");
+			}
+
+			KnSsl::forget($name);
 			exec("'rm' -rf {$stpath}/{$name}");
 
 			lxshell_return("sh", "/script/fixweb", "--domain={$name}");
+			// only now: without the file named in its configuration the web server does not start
+			@unlink("{$spath}/{$name}.pem");
 			createRestartFile("restart-web");
 
 			// mail.<domain> back to the certificate of the server
@@ -474,6 +486,144 @@ class SslCert extends Lxdb
 		KnMail::scheduleRebuild();
 	}
 
+	/** the certificate of the panel is a matter of the administrator */
+	static function onlyAdmin()
+	{
+		global $login;
+
+		if (!$login->isAdmin()) {
+			throw new lxException($login->getThrow("only_admin_can_access"));
+		}
+	}
+
+	// KloxoNext - the values below reach a script that runs as root and come from the
+	// forms of the clients and from the API: only what is checked here gets there
+
+	const KEY_BITS = array('2048', '4096', 'ec-256', 'ec-384');
+
+	/**
+	 * The names of a certificate for $domain, that one first (it is also the name of the files).
+	 * The challenges of all sites are answered from one folder, so a name must belong to
+	 * the account of the domain: nobody gets a certificate for the site of somebody else.
+	 */
+	static function certNames($domain, $names)
+	{
+		global $login;
+
+		$sq = new Sqlite(null, 'domain');
+		$owner = array();
+
+		foreach ((array)$sq->getTable(array('nname', 'parent_clname')) as $r) {
+			$owner[strtolower($r['nname'])] = $r['parent_clname'];
+		}
+
+		$sq = new Sqlite(null, 'addondomain');
+
+		foreach ((array)$sq->getTable(array('nname', 'parent_clname')) as $r) {
+			$to = strtolower(preg_replace('/^domain-/', '', (string)$r['parent_clname']));
+
+			if (isset($owner[$to]) && !isset($owner[strtolower($r['nname'])])) {
+				$owner[strtolower($r['nname'])] = $owner[$to];
+			}
+		}
+
+		$domain = strtolower($domain);
+		$out = array($domain);
+
+		foreach ($names as $n) {
+			$n = strtolower(trim((string)$n));
+
+			if ($n === '') {
+				continue;
+			}
+
+			// the closest domain of this server that the name is a part of
+			for ($d = $n; ($d !== '') && !isset($owner[$d]); $d = (string)substr(strstr($d, '.'), 1));
+
+			if ((strlen($n) > 253) || !preg_match('/^([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$/D', $n)
+				|| ($d === '') || !isset($owner[$domain]) || ($owner[$d] !== $owner[$domain])) {
+				throw new lxException($login->getThrow("ssl_name_not_allowed"), '', $n);
+			}
+
+			$out[] = $n;
+		}
+
+		$out = array_values(array_unique($out));
+
+		if (count($out) > 100) {
+			throw new lxException($login->getThrow("ssl_name_not_allowed"), '', '> 100');
+		}
+
+		return $out;
+	}
+
+	/** the fields of a certificate request, checked; an empty one is 'N/A', as in the templates */
+	static function certFields($in)
+	{
+		global $login;
+
+		foreach ($in as $k => $v) {
+			$v = trim((string)$v);
+			$v = ($v === '') ? 'N/A' : $v;
+
+			if ($v !== 'N/A') {
+				if ($k === 'key_bits') {
+					$ok = in_array($v, self::KEY_BITS, true);
+				} elseif ($k === 'emailAddress') {
+					$ok = preg_match('/^[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+$/D', $v);
+				} else {
+					$ok = preg_match('/^[\p{L}\p{N}*][\p{L}\p{N} .,:@*_()&+-]{0,200}$/Du', $v);
+				}
+
+				if (!$ok) {
+					throw new lxException($login->getThrow("ssl_field_not_valid"), $k, $k);
+				}
+			}
+
+			$in[$k] = $v;
+		}
+
+		if (!isset($in['key_bits']) || ($in['key_bits'] === 'N/A')) {
+			$in['key_bits'] = '2048';
+		}
+
+		return $in;
+	}
+
+	/** the reason in the log of acme.sh, as plain text: a part of it comes from other servers */
+	static function acmeError($log)
+	{
+		$out = array();
+
+		foreach (explode("\n", $log) as $l) {
+			$l = preg_replace('/\e\[[0-9;]*m|^\[[^\]]*\]\s*/', '', $l);
+
+			if (preg_match('/error|invalid|fail|refused|denied|limit|not /i', $l) && !preg_match('/--debug|acme\.sh\/wiki/', $l)) {
+				$out[] = substr(trim(preg_replace('/[^A-Za-z0-9 .,:;_\/()-]+/', ' ', $l)), 0, 250);
+			}
+		}
+
+		return $out ? ' - ' . implode(' - ', array_slice(array_values(array_unique($out)), 0, 2)) : '';
+	}
+
+	/** where acme.sh keeps the certificate of a domain: elliptic curve keys have a folder of their own */
+	static function acmeDir($domain, $bits)
+	{
+		return "/root/.acme.sh/{$domain}" . ((strpos((string)$bits, 'ec-') === 0) ? '_ecc' : '');
+	}
+
+	/** a file of a certificate; the private key is for root only */
+	static function saveFile($file, $content)
+	{
+		$tmp = "{$file}.new";
+		@unlink($tmp);
+		$old = umask(preg_match('/\.(key|pem)$/', $file) ? 0177 : 0133);
+		$ok = (file_put_contents($tmp, $content) !== false) && rename($tmp, $file);
+		umask($old);
+
+		return $ok;
+	}
+
 	function createDomainSSL()
 	{
 		global $gbl, $login;
@@ -506,7 +656,7 @@ class SslCert extends Lxdb
 
 		foreach ($list as $k => $v) {
 			if ($v) {
-				lfile_put_contents("{$path}/{$name}.{$k}", $v);
+				self::saveFile("{$path}/{$name}.{$k}", $v);
 			}
 		}
 
@@ -516,7 +666,7 @@ class SslCert extends Lxdb
 			$contentspem = "{$contentskey}\n{$contentscrt}";
 		}
 
-		lfile_put_contents("{$path}/{$name}.pem", $contentspem);
+		self::saveFile("{$path}/{$name}.pem", $contentspem);
 
 		exec("sh /script/fixweb --domain={$name}");
 	//	createRestartFile($gbl->getSyncClass(null, $this->syncserver, 'web'));
@@ -699,6 +849,8 @@ class SslCert extends Lxdb
 			$input[$key] = $val;
 		}
 
+		$input = self::certFields($input);
+
 		// MR -- disable because use ssl_data_b for key_bits
 	//	$input['key_bits'] = $this->key_bits;
 
@@ -773,8 +925,16 @@ class SslCert extends Lxdb
 			$input[$key] = $val;
 		}
 
+		$san = implode(' ', self::certNames($name, explode(' ', isset($input['subjectAltName']) ? $input['subjectAltName'] : '')));
+		unset($input['subjectAltName']);
+		$input = array('subjectAltName' => $san) + self::certFields($input + array('emailAddress' => ''));
+
 		// MR -- disable because use ssl_data_b for key_bits
 	//	$input['key_bits'] = $this->key_bits;
+
+		// one request at a time: they share the log of acme.sh
+		$lock = fopen('/var/run/kloxo-acme.lock', 'c');
+		flock($lock, LOCK_EX);
 
 		if (file_exists("/root/.acme.sh/acme.sh")) {
 			$use_acmesh = true;
@@ -802,18 +962,25 @@ class SslCert extends Lxdb
 			lfile_put_contents($tpltarget, $tplparse);
 		}
 
+		$log = '/var/log/acme.sh/acme.sh.log';
+		clearstatcache();
+		$from = $use_acmesh ? (int)@filesize($log) : 0;
+
 		if ($use_acmesh) {
-			exec("cd {$shpath}; sh {$name}_acme.sh", $out, $ret);
+			exec("mkdir -p /var/log/acme.sh; cd {$shpath}; sh {$name}_acme.sh", $out, $ret);
 		} else {
 			exec("cd {$shpath}; sh {$name}_letsencrypt.sh", $out, $ret);
 		}
 
+		$why = ($use_acmesh && ($ret !== 0)) ? self::acmeError((string)@file_get_contents($log, false, null, $from)) : '';
+		flock($lock, LOCK_UN);
+
 		if ($ret !== 0) {
-			throw new lxException($login->getThrow("create_certificate_failed"), '', $parent->nname);
+			throw new lxException($login->getThrow("create_certificate_failed"), '', $parent->nname . $why);
 		}
 
 		if ($use_acmesh) {
-			$acpath = "/root/.acme.sh/{$name}";
+			$acpath = self::acmeDir($name, $input['key_bits']);
 
 			$this->text_key_content = lfile_get_contents("{$acpath}/{$name}.key");
 			$this->text_crt_content = lfile_get_contents("{$acpath}/{$name}.cer");
@@ -824,6 +991,10 @@ class SslCert extends Lxdb
 			$this->text_key_content = lfile_get_contents("{$lepath}/privkey.pem");
 			$this->text_crt_content = lfile_get_contents("{$lepath}/cert.pem");
 			$this->text_ca_content = lfile_get_contents("{$lepath}/chain.pem");
+		}
+
+		if (!@openssl_x509_check_private_key((string)$this->text_crt_content, (string)$this->text_key_content)) {
+			throw new lxException($login->getThrow("create_certificate_failed"), '', $parent->nname);
 		}
 
 		exec("sh /script/fixweb --domain={$name}");
@@ -895,8 +1066,14 @@ class SslCert extends Lxdb
 
 	function createLink()
 	{
+		global $login;
+
 		$parent = $this->getParentO();
 	//	$user = $parent->customer_name;
+
+		if (!preg_match('/^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/Di', (string)$this->parent_domain)) {
+			throw new lxException($login->getThrow("ssl_name_not_allowed"), '', 'parent_domain');
+		}
 
 	//	$filesearch = "/home/kloxo/client/*/ssl/{$this->parent_domain}.ca";
 		$filesearch = "/home/kloxo/ssl/{$this->parent_domain}.ca";

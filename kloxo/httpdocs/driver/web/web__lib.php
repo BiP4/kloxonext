@@ -876,6 +876,11 @@ class web__ extends lxDriverClass
 			$ret = 'php';
 		}
 
+		// KloxoNext - it is written in the configuration of the web server and comes from a form
+		if (!preg_match('/^php([0-9]+m)?$/D', $ret)) {
+			$ret = 'php';
+		}
+
 		return $ret;
 	}
 
@@ -1202,6 +1207,8 @@ class web__ extends lxDriverClass
 		// then the "rm - rf" command will delete all the domains.
 		// So please be careful here. Must find a better way to delete stuff.
 		if (!$domainname) {	return null;	}
+
+		KnSsl::forget($domainname);
 
 		$list = getAllWebDriverList();
 

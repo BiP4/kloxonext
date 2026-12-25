@@ -546,6 +546,8 @@ $__throw["program_is_already_updating"] = "Program is already updating";
 $__throw["need_a_or_aaa_record"] = "Need A or AAA record declared";
 
 $__throw["create_certificate_failed"] = "Create Certificate failed";
+$__throw["ssl_name_not_allowed"] = "The certificate may have only valid names of the domains of this account";
+$__throw["ssl_field_not_valid"] = "This field of the certificate has characters that are not allowed";
 
 $__throw["invalid_port"] = "Invalid port (1-65535, not 80/443, SSL and plain ports must differ)";
 $__keyword['firewall'] = "Firewall";

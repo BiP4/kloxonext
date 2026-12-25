@@ -327,6 +327,7 @@ CREATE TABLE "client" (
   "mmailsyncserver" varchar(255) DEFAULT NULL,
   "mysqldbsyncserver" varchar(255) DEFAULT NULL,
   "pgsqldbsyncserver" varchar(255) DEFAULT NULL,
+  "php_selected" varchar(255) DEFAULT NULL,
   "syncserver" varchar(255) DEFAULT NULL,
   "cron_mailto" varchar(255) DEFAULT NULL,
   "dnstemplate_name" varchar(255) DEFAULT NULL,
