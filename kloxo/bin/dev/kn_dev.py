@@ -393,7 +393,7 @@ def as_user(p, fn, *args, timeout=20):
             os.setgid(p.pw_gid)
             os.initgroups(p.pw_name, p.pw_gid)
             os.setuid(p.pw_uid)
-            os.umask(0o022)
+            os.umask(0o022)  # NOSONAR - as in a shell of the account: its files are served by the web server
             os.environ['HOME'] = home(p)
             try:
                 res = {'ok': fn(*args)}
