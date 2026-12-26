@@ -319,6 +319,7 @@ if ($login->isAdmin()) {
 	$kn_b($kn_k('other'));
 	$kn_a("{$consumedlogin}frm_action=show&{$localhostquery}frm_o_o[1][class]=firewall", $kn_k('firewall'));
 	$kn_srv($kn_k('clamav'), "frm_action=show&{S}frm_o_o[1][class]=clamav");
+	$kn_a("{$consumedlogin}frm_action=show&frm_o_o[0][class]=wildcardssl", $kn_k('wildcardssl'));
 	$kn_a("{$consumedlogin}frm_action=show&frm_o_o[0][class]=apiaccess", $kn_k('apiaccess'));
 	$kn_srv($kn_t("a=show&o=sshconfig"), "frm_action=show&{S}frm_o_o[1][class]=sshconfig");
 

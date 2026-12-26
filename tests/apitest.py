@@ -269,7 +269,7 @@ try:
         wait(lambda: api(full, 'GET', p)[1]['data']['request']['state'] != 'issuing', 120)
         return api(full, 'GET', p)[1]['data']
 
-    ok('none yet', api(full, 'GET', S) == (200, {'data': {'certificate': None, 'request': None}}), api(full, 'GET', S))
+    ok('none yet', api(full, 'GET', S) == (200, {'data': {'certificate': None, 'wildcard': None, 'request': None}}), api(full, 'GET', S))
     ok('nothing to delete', err(api(full, 'DELETE', S)) == (404, 'no_certificate'))
     D = S[:-4]
     ok('no redirect to https without a certificate', err(api(full, 'PATCH', D, {'https_redirect': True})) == (409, 'certificate_needed')
@@ -338,7 +338,7 @@ try:
     r = done(T)
     ok('  replaced with force, the other domain keeps its own', r['request']['state'] == 'issued' and r['certificate']['names'] == ['apit5.test']
        and disk('apitone.test') == first and not os.path.islink('/home/kloxo/ssl/apit5.test.key'), r)
-    ok('deleted', api(full, 'DELETE', S)[0] == 204 and api(full, 'GET', S)[1]['data'] == {'certificate': None, 'request': None}
+    ok('deleted', api(full, 'DELETE', S)[0] == 204 and api(full, 'GET', S)[1]['data'] == {'certificate': None, 'wildcard': None, 'request': None}
        and not glob.glob('/home/kloxo/ssl/apitone.test.*') and not os.path.exists(ACME + '/apitone.test'))
     t = token('test noscope', '--permissions=domains:read')
     ok('permission needed', err(api(t, 'POST', S)) == (403, 'missing_permission') and err(api(t, 'PATCH', S[:-4], {'php': 'default'})) == (403, 'missing_permission')

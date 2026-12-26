@@ -138,7 +138,8 @@ function kn_dns_get_subdomain_records($parent)
 		}
 	}
 
-	return $ret;
+	// the proofs for Let's Encrypt, while a wildcard certificate is asked for
+	return $ret + KnWild::records($parent);
 }
 
 /** Records a subdomain never publishes (the parent zone has the NS data): NS and ns1-ns4 hosts. */
@@ -188,7 +189,7 @@ function kn_dns_merge_records($records, $subrecords)
 	}
 
 	foreach ((array)$subrecords as $k => $o) {
-		if (($o->ttype !== 'mx') && isset($seen[$norm($o)])) {
+		if (($o->ttype !== 'mx') && empty($o->__kn_always) && isset($seen[$norm($o)])) {
 			continue;
 		}
 

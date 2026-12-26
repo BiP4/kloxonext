@@ -85,11 +85,7 @@ $switches = array('', '_ssl');
 foreach ($certnamelist as $ip => $certname) {
 	$sslpath = "/home/kloxo/ssl";
 
-	if (KnSsl::usable($domainname)) {
-		$certnamelist[$ip] = "{$sslpath}/{$domainname}";
-	} else {
-		$certnamelist[$ip] = "{$sslpath}/{$certname}";
-	}
+	$certnamelist[$ip] = KnSsl::fileFor($domainname, $certname);
 }
 
 $serveralias = "{$domainname} www.{$domainname}";

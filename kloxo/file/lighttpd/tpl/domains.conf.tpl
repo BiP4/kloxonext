@@ -40,11 +40,7 @@ foreach ($certnamelist as $ip => $certname) {
 
 	$sslpath = "/home/kloxo/ssl";
 
-	if (KnSsl::usable($domainname)) {
-		$cert_file = "{$sslpath}/{$domainname}";
-	} else {
-		$cert_file = "{$sslpath}/{$certname}";
-	}
+	$cert_file = KnSsl::fileFor($domainname, $certname);
 
 }
 

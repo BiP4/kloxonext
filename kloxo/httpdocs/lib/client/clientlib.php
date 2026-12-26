@@ -607,6 +607,10 @@ class Client extends ClientBase
 				$alist[] = "a=show&o=apiaccess";
 			}
 
+			if ($this->isAdmin()) {
+				$alist[] = "a=show&o=wildcardssl";
+			}
+
 			$alist[] = "a=show&l[class]=ffile&l[nname]=/";
 			$alist['__v_dialog_defd'] = "a=updateform&sa=default_domain";
 

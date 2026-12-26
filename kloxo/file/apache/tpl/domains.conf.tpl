@@ -64,11 +64,7 @@ if ($reverseproxy) {
 }
 
 foreach ($certnamelist as $ip => $certname) {
-	if (KnSsl::usable($domainname)) {
-		$certnamelist[$ip] = "{$sslpath}/{$domainname}";
-	} else {
-		$certnamelist[$ip] = "{$sslpath}/{$certname}";
-	}
+	$certnamelist[$ip] = KnSsl::fileFor($domainname, $certname);
 }
 
 $statsapp = $stats['app'];

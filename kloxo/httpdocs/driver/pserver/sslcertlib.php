@@ -602,6 +602,11 @@ class SslCert extends Lxdb
 	{
 		$out = array();
 
+		// what the certificate authority says itself
+		if (preg_match_all('/"detail":\s*"((?:[^"\\\\]|\\\\.)+)"/', $log, $m)) {
+			$log = 'error: ' . implode("\nerror: ", array_reverse($m[1]));
+		}
+
 		foreach (explode("\n", $log) as $l) {
 			$l = preg_replace('/\e\[[0-9;]*m|^\[[^\]]*\]\s*/', '', $l);
 

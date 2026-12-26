@@ -781,7 +781,7 @@ class KnApiV1
 
 		$cert = KnSsl::certificate($domain);
 
-		if (!$cert || !$cert['valid']) {
+		if ((!$cert || !$cert['valid']) && !KnWild::choose($domain)) {
 			throw new KnApiError(409, 'certificate_needed', 'The domain has no valid certificate; ask for one first (POST .../ssl)');
 		}
 	}
@@ -801,6 +801,7 @@ class KnApiV1
 
 		$this->send($status, array('data' => array(
 			'certificate' => KnSsl::certificate($domain),
+			'wildcard' => ($w = KnWild::choose($domain)) ? '*.' . substr($w, strlen(KnWild::PRE)) : null,
 			'request' => $r ? array('state' => $r['state'], 'names' => $r['names'],
 				'started' => gmdate('Y-m-d\TH:i:s\Z', $r['started']), 'error' => $r['error']) : null,
 		)));

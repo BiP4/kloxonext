@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-# KloxoNext - a small ACME server for the tests, in the place of Let's Encrypt: it asks for the http-01
-# challenge like the real one and signs with a CA of its own. It does not check signatures: only for tests.
+# KloxoNext - a small ACME server for the tests, in the place of Let's Encrypt: it asks for the
+# http-01 or dns-01 challenge like the real one (dns-01 of the name server on this machine) and signs with
+# a CA of its own; the files 'days' (life of the certificates)
+# and 'dns' (another name server to ask) in its folder change it. It does not check signatures: only for tests.
 #   python3 acmeserver.py <port> <folder for its CA>
 import base64, hashlib, http.server, json, os, ssl, subprocess, sys, urllib.request
 
@@ -15,6 +17,10 @@ thumb, orders, tries = {}, [], []
 
 def b64(s):
     return base64.urlsafe_b64decode(s + '=' * (-len(s) % 4))
+
+
+def setting(name, other):
+    return open(name).read().strip() if os.path.exists(name) else other
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -54,17 +60,22 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def authz(self, n, i):
         o = orders[n]
-        ch = {'type': 'http-01', 'url': '%s/chall/%d/%d' % (URL, n, i), 'token': o['tokens'][i], 'status': o['auth'][i]}
-        if o['auth'][i] == 'invalid':
-            ch['error'] = {'type': 'urn:ietf:params:acme:error:unauthorized', 'detail': o['why'], 'status': 403}
-        return {'identifier': {'type': 'dns', 'value': o['names'][i]}, 'status': o['auth'][i], 'challenges': [ch]}, ch
+        name = o['names'][i]
+        chs = {}
+        # a wildcard only with a DNS record, like Let's Encrypt
+        for kind in ('dns',) if name.startswith('*.') else ('http', 'dns'):
+            c = chs[kind] = {'type': kind + '-01', 'url': '%s/chall/%d/%d/%s' % (URL, n, i, kind), 'token': o['tokens'][i], 'status': o['auth'][i]}
+            if o['auth'][i] == 'invalid':
+                c['error'] = {'type': 'urn:ietf:params:acme:error:unauthorized', 'detail': o['why'], 'status': 403}
+        d = {'identifier': {'type': 'dns', 'value': name.removeprefix('*.')}, 'status': o['auth'][i], 'challenges': list(chs.values())}
+        return dict(d, wildcard=True) if name.startswith('*.') else d, chs
 
     def do_POST(self):
         jws = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         head, load = json.loads(b64(jws['protected'])), b64(jws['payload'])
         load = json.loads(load) if load else {}
         p = self.path.strip('/').split('/')
-        n, i = [int(x) for x in p[1:3]] + [0] * (3 - len(p)) if len(p) > 1 else (0, 0)
+        n, i = ([int(x) for x in p[1:3]] + [0, 0])[:2]
 
         if p[0] == 'account':
             k = head['jwk']
@@ -84,21 +95,28 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.answer(200, self.authz(n, i)[0])
         elif p[0] == 'chall':
             o = orders[n]
+            want = '%s.%s' % (o['tokens'][i], thumb['key'])
             try:
-                # Let's Encrypt too follows a redirect to https without checking the certificate there
-                got = urllib.request.urlopen('http://%s/.well-known/acme-challenge/%s' % (o['names'][i], o['tokens'][i]), timeout=10,
-                                             context=ssl._create_unverified_context()).read().decode()
+                if p[3] == 'dns':
+                    want = base64.urlsafe_b64encode(hashlib.sha256(want.encode()).digest()).decode().rstrip('=')
+                    got = subprocess.run(['dig', '+short', '@' + setting('dns', '127.0.0.1'), 'TXT', '_acme-challenge.' + o['names'][i].removeprefix('*.')],
+                                         capture_output=True, text=True, timeout=10).stdout.replace('"', '').split()
+                    got = want if want in got else 'TXT %s' % got
+                else:
+                    # Let's Encrypt too follows a redirect to https without checking the certificate there
+                    got = urllib.request.urlopen('http://%s/.well-known/acme-challenge/%s' % (o['names'][i], o['tokens'][i]), timeout=10,
+                                                 context=ssl._create_unverified_context()).read().decode()
             except Exception as e:
                 got = str(e)
-            good = got.strip() == '%s.%s' % (o['tokens'][i], thumb['key'])
+            good = got.strip() == want
             o['auth'][i] = 'valid' if good else 'invalid'
             o['why'] = '%s: Invalid response from the site: %s <b>"$(id)"' % (o['names'][i], got[:80])
             o['status'] = 'invalid' if not good else 'ready' if set(o['auth']) == {'valid'} else o['status']
-            self.answer(200, self.authz(n, i)[1])
+            self.answer(200, self.authz(n, i)[1][p[3]])
         elif p[0] == 'finalize':
             open('csr', 'wb').write(b64(load['csr']))
             subprocess.run(['openssl', 'x509', '-req', '-inform', 'DER', '-in', 'csr', '-CA', 'ca.crt', '-CAkey', 'ca.key', '-CAcreateserial',
-                            '-days', '90', '-copy_extensions', 'copy', '-out', 'crt%d' % n], check=True, stderr=subprocess.DEVNULL)
+                            '-days', setting('days', '90'), '-copy_extensions', 'copy', '-out', 'crt%d' % n], check=True, stderr=subprocess.DEVNULL)
             orders[n]['status'] = 'valid'
             self.answer(200, self.order(n), '/order/%d' % n)
         elif p[0] == 'cert':

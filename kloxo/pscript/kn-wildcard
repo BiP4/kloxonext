@@ -1,0 +1,15 @@
+#!/bin/bash
+[ -z "$BASH_VERSION" ] && exec /bin/bash "$0" "$@"
+#
+#    KloxoNext - wildcard certificates of Let's Encrypt (Security > Wildcard Certificates)
+#
+#      kn-wildcard list                the wildcards, their end and the sites that use them
+#      kn-wildcard request <domain>    ask for <domain> and *.<domain>, or for new ones now; waits for the answer
+#      kn-wildcard remove <domain>     the sites go back to their own certificate
+#      kn-wildcard daily               new ones for those close to their end (cron), end of the removals
+#      kn-wildcard sync                the configurations of the sites with the right certificate
+#
+#    /var/lib/kloxo-ssl/resolver: address of a DNS resolver to use in the place of the public ones.
+
+. /script/directory
+exec lxphp.exe ../bin/misc/wildcard.php "$@"

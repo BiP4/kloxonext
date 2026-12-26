@@ -311,12 +311,15 @@ longer `issuing`:
 {"data":{
  "certificate":{"type":"letsencrypt","issuer":"Let's Encrypt","names":["example.com","www.example.com"],
   "valid_from":"2026-12-25T18:00:00Z","valid_until":"2027-03-25T18:00:00Z","valid":true},
+ "wildcard":null,
  "request":{"state":"issued","names":["example.com","www.example.com"],
   "started":"2026-12-25T18:59:40Z","error":null}}}
 ```
 
 - `certificate` is the one installed now, or `null`. Its `type` is `letsencrypt`, `uploaded`, `linked`
   or `self-signed`.
+- `wildcard` is the wildcard certificate that the site uses in its place, as `*.example.com`, or `null`. Only
+  the administrator asks for one, in the panel (*Security > Wildcard Certificates*).
 - `request` is the last request made through the API, or `null`: `issuing`, `issued` or `failed`, with
   the reason in `error`. A request that fails leaves the old certificate in place.
 - When the domain already has a Let's Encrypt certificate with those names, valid for more than 30

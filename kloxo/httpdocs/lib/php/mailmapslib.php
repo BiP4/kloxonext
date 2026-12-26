@@ -536,9 +536,15 @@ final class KnMail
 	public static function domainCert($dom)
 	{
 		$dom = strtolower(trim((string)$dom));
-		$base = self::SSL_DIR . "/{$dom}";
 
-		if (($dom === '') || (strpos($dom, '/') !== false) || !is_file("{$base}.crt") || !is_file("{$base}.key")) {
+		if (($dom === '') || (strpos($dom, '/') !== false)) {
+			return null;
+		}
+
+		// a wildcard, when the site uses one
+		$base = self::SSL_DIR . '/' . (KnWild::choose($dom) ?? $dom);
+
+		if (!is_file("{$base}.crt") || !is_file("{$base}.key")) {
 			return null;
 		}
 

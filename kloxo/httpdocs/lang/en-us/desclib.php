@@ -1526,6 +1526,7 @@ $__description["nodeapp"] = array("Node.js Applications");
 $__description["nodeapps"] = array("Node.js Applications");
 $__description["phpcomposer"] = array("Composer");
 $__description["apiaccess"] = array("API Access");
+$__description["wildcardssl"] = array("Wildcard Certificates");
 $__description["firewall_state"] = array("Firewall enabled");
 $__description["firewall_csf_testing"] = array("CSF testing mode (rules are flushed every 5 minutes)");
 $__description["firewall_tcp_in"] = array("TCP ports to open (comma separated, ranges as 30000-30100)");

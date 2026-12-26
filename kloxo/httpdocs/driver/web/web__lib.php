@@ -1138,6 +1138,7 @@ class web__ extends lxDriverClass
 		if (!$domainname) {	return null;	}
 
 		KnSsl::forget($domainname);
+		KnWild::forget($domainname);
 
 		$list = getAllWebDriverList();
 

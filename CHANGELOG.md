@@ -13,7 +13,14 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
   Their number is a limit of the plans and accounts (`nodeapp_num`, 5 for the existing ones).
 - Installer options `--with-nodejs[=24]` and `--with-composer`; command line `sh /script/kn-dev`.
 
+### Wildcard certificates
+- *Security > Wildcard Certificates*: the administrator asks Let's Encrypt for a domain and all its
+  subdomains. Their sites, their mail and the panel use it by themselves, new subdomains too; it is renewed
+  by itself. Works with the DNS of the panel and with Cloudflare. Command line: `sh /script/kn-wildcard`.
+- When Let's Encrypt refuses a certificate, the message has the reason that it gave.
+
 ### API
+- `GET .../ssl` has the field `wildcard`: the wildcard certificate that the site uses, or `null`.
 - The list of the last requests shows which program asked (User-Agent), and tells an address that was only
   opened, without an account or a command, from a refused login.
 - Removed `apilib.php`, an unused client of the old API that logged in with a password. Nothing else in

@@ -234,6 +234,21 @@ Every change made in the panel regenerates `/etc/postfix/kloxo/*` and `/etc/dove
 from the Kloxo database (see `httpdocs/lib/php/mailmapslib.php`). `sh /script/setup-mail`
 re-applies the whole configuration; it adapts to Dovecot 2.3 (EL) and 2.4 (Ubuntu 26.04).
 
+### Wildcard certificates
+
+*Security > Wildcard Certificates* (administrator) asks Let's Encrypt for `example.com` and `*.example.com`.
+Only the domains in that list have a wildcard; nothing is asked for by itself.
+
+* All sites with a name that it covers use it: the domain, its subdomains, also those added later. So do
+  `mail.example.com` in Postfix and Dovecot, and the panel. A wildcard covers one level:
+  `blog.example.com`, not `www.blog.example.com`; a subdomain can have a wildcard of its own.
+* A site keeps its own certificate when it was uploaded, or when it has names that the wildcard lacks.
+* It is renewed by itself, 30 days before its end (`/etc/cron.d/kloxo_wildcard`). A renewal that fails keeps
+  the certificate in use, shows the reason and is tried again every day.
+* The proof for Let's Encrypt is a DNS record, which the panel adds and removes. The DNS of the domain has to be
+  on this server, or at Cloudflare connected in the panel; the web site has to be on the main server.
+* Command line: `sh /script/kn-wildcard list | request <domain> | remove <domain>`.
+
 ### mail.<domain> with the certificate of the domain
 
 Clients may use `mail.<domain>` (or `<domain>`) as the IMAP/POP3/SMTP server: Postfix
@@ -502,7 +517,8 @@ See [CHANGELOG.md](CHANGELOG.md).
 `tests/spamtest.sh <account@domain>` – spam filter end to end in such a container (both engines, Junk, IMAP learning).
 `tests/clamavtest.sh files|mail|links|actions` – antivirus in such a container (harmless EICAR test file).
 `tests/apitest.py <admin password>` – REST API, old API, tokens, PHP versions and certificates in such a container
-(`tests/acmeserver.py` takes the place of Let's Encrypt).
+(`tests/acmeserver.py` takes the place of Let's Encrypt). `tests/wildcardtest.py` – wildcard certificates;
+`tests/webguardtest.py` – blocked IPs and protected directories.
 `tests/webfeaturestest.py` – *Domain > Web Features* as a client, with normal and hostile values, in such a container.
 `tests/nodetest.py` – Node.js applications, npm and Composer as the administrator, a client and in a shell, in such
 a container.

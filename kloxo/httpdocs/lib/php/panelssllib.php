@@ -42,6 +42,11 @@ class KnPanelSsl
 
 			$names = array();
 
+			// the wildcard of the domain above this one
+			if (!in_array($dom, $c['names'], true) && KnMail::covers($c['names'], $dom)) {
+				$c['names'][] = $dom;
+			}
+
 			foreach ($c['names'] as $n) {
 				// only names of this domain: a certificate never takes the names of another site
 				$own = ($n === $dom) || (substr($n, -(strlen($dom) + 1)) === ".{$dom}");

@@ -146,6 +146,12 @@ class KnSsl
 		return file_exists(self::FILES . "/{$domain}.key") && (getenv('KN_SSL_GONE') !== (string)$domain);
 	}
 
+	/** the files of the certificate of a site, without .pem / .key: a wildcard, its own, or those of the server */
+	static function fileFor($domain, $default)
+	{
+		return self::FILES . '/' . (KnWild::choose($domain) ?? (self::usable($domain) ? $domain : $default));
+	}
+
 	/**
 	 * Before the files of a certificate are deleted: the configuration of the site without them.
 	 * A web server that starts while a file named in its configuration is missing stays down.

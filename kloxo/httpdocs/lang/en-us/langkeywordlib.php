@@ -575,6 +575,7 @@ $__keyword['devtools'] = "Node.js & Composer";
 $__keyword['nodeapp'] = "Node.js Applications";
 $__keyword['phpcomposer'] = "Composer";
 $__keyword['apiaccess'] = "API Access";
+$__keyword['wildcardssl'] = "Wildcard Certificates";
 $__throw["pgsql_not_installed"] = "PostgreSQL is not installed on this server: the administrator installs it from Server > PostgreSQL Server";
 $__throw["pgsql_error"] = "PostgreSQL";
 $__throw["pgsql_account_user"] = "The account user keeps all privileges on every database of the account";
