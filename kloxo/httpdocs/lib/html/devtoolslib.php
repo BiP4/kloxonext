@@ -1116,10 +1116,10 @@ class nodeapp extends lxclass
 	<?= clamav::form('task', 'kn-av-card kn-av-form') ?>
 		<h3>Run npm</h3>
 		<div class="kn-av-row">
-		<label for="kn_av_dir">Folder<input type="text" id="kn_av_dir" name="kn_av_dir" value="<?= $h($dir) ?>" list="kn-dirs" required></label>
-		<label for="kn_av_cmd">Command<select id="kn_av_cmd" name="kn_av_cmd"><?php KnDev::options($cmds, clamav::post('kn_av_cmd')); ?></select></label>
-		<label for="kn_av_args">More arguments<input type="text" id="kn_av_args" name="kn_av_args" value="<?= $h(clamav::post('kn_av_args')) ?>" maxlength="900" placeholder="express --save"></label>
-		<label for="kn_av_node">Version<select id="kn_av_node" name="kn_av_node"><?php KnDev::options($nodes, clamav::post('kn_av_node')); ?></select></label>
+		<label for="kn_npm_dir">Folder<input type="text" id="kn_npm_dir" name="kn_av_dir" value="<?= $h($dir) ?>" list="kn-dirs" required></label>
+		<label for="kn_npm_cmd">Command<select id="kn_npm_cmd" name="kn_av_cmd"><?php KnDev::options($cmds, clamav::post('kn_av_cmd')); ?></select></label>
+		<label for="kn_npm_args">More arguments<input type="text" id="kn_npm_args" name="kn_av_args" value="<?= $h(clamav::post('kn_av_args')) ?>" maxlength="900" placeholder="express --save"></label>
+		<label for="kn_npm_node">Version<select id="kn_npm_node" name="kn_av_node"><?php KnDev::options($nodes, clamav::post('kn_av_node')); ?></select></label>
 		</div>
 		<?php KnDev::printFolderList('kn-dirs', $dirs); ?>
 		<div><button type="submit" class="kn-av-btn primary">Run</button></div>
@@ -1207,10 +1207,10 @@ class phpcomposer extends lxclass
 	<?= clamav::form('task', 'kn-av-card kn-av-form') ?>
 		<h3>Run Composer <?= $h($i['composer']) ?></h3>
 		<div class="kn-av-row">
-		<label for="kn_av_dir">Folder<input type="text" id="kn_av_dir" name="kn_av_dir" value="<?= $h($dir) ?>" list="kn-dirs" required></label>
-		<label for="kn_av_cmd">Command<select id="kn_av_cmd" name="kn_av_cmd"><?php KnDev::options($cmds, clamav::post('kn_av_cmd')); ?></select></label>
-		<label for="kn_av_args">More arguments<input type="text" id="kn_av_args" name="kn_av_args" value="<?= $h(clamav::post('kn_av_args')) ?>" maxlength="900" placeholder="monolog/monolog:^3"></label>
-		<label for="kn_av_php">PHP<select id="kn_av_php" name="kn_av_php"><?php KnDev::options($php, clamav::post('kn_av_php')); ?></select></label>
+		<label for="kn_composer_dir">Folder<input type="text" id="kn_composer_dir" name="kn_av_dir" value="<?= $h($dir) ?>" list="kn-dirs" required></label>
+		<label for="kn_composer_cmd">Command<select id="kn_composer_cmd" name="kn_av_cmd"><?php KnDev::options($cmds, clamav::post('kn_av_cmd')); ?></select></label>
+		<label for="kn_composer_args">More arguments<input type="text" id="kn_composer_args" name="kn_av_args" value="<?= $h(clamav::post('kn_av_args')) ?>" maxlength="900" placeholder="monolog/monolog:^3"></label>
+		<label for="kn_composer_php">PHP<select id="kn_composer_php" name="kn_av_php"><?php KnDev::options($php, clamav::post('kn_av_php')); ?></select></label>
 		</div>
 		<?php KnDev::printFolderList('kn-dirs', $dirs); ?>
 		<div><button type="submit" class="kn-av-btn primary">Run</button></div>

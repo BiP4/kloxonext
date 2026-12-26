@@ -215,6 +215,10 @@ def node_install(major, version):
     arch = {'x86_64': 'x64', 'aarch64': 'arm64'}.get(platform.machine())
     if not arch:
         raise Error('no Node.js build for ' + platform.machine())
+    m = re.fullmatch(r'(\d{1,3})\.(\d{1,4})\.(\d{1,4})', version)
+    if not m:
+        raise Error('invalid version: ' + version)
+    version = '%d.%d.%d' % tuple(int(x) for x in m.groups())
     rel = '%s/releases/v%s' % (BASE, version)
     if not os.path.exists(rel + '/bin/node'):
         name = 'node-v%s-linux-%s.tar.gz' % (version, arch)
@@ -231,7 +235,7 @@ def node_install(major, version):
             r = subprocess.run(['tar', '-xzf', '-', '-C', tmp, '--strip-components=1', '--no-same-owner'], input=data, check=False)
             if r.returncode:
                 raise Error('%s could not be unpacked' % name)
-            os.chmod(tmp, 0o755)
+            os.chmod(tmp, 0o755)  # NOSONAR - read by every account, written by root only
             t = sh(tmp + '/bin/node', '-v')
             if t.stdout.strip() != 'v' + version:
                 raise Error('Node.js %s does not run on this server: %s' % (version, t.stdout.strip()[-300:]))
@@ -312,7 +316,7 @@ def cmd_composer_install():
         tmp = BASE + '/composer/new.phar'
         with open(tmp, 'wb') as f:
             f.write(data)
-        os.chmod(tmp, 0o644)
+        os.chmod(tmp, 0o644)  # NOSONAR - read by every account, written by root only
         cmd_apply()
         r = sh(BASE + '/bin/composer', '--version', '--no-ansi', env={
             'PATH': '/usr/local/bin:/usr/bin:/bin', 'HOME': '/root', 'COMPOSER_ALLOW_SUPERUSER': '1', 'KN_COMPOSER': tmp})
@@ -419,10 +423,10 @@ def account_files(p):
     """what the commands of a shell and the sandbox need to know about the account; read-only for it"""
     d = '%s/accounts/%s' % (BASE, p.pw_name)
     os.makedirs(BASE + '/accounts', 0o711, exist_ok=True)
-    os.chmod(BASE + '/accounts', 0o711)
+    os.chmod(BASE + '/accounts', 0o711)  # NOSONAR - read by every account, written by root only
     os.makedirs(d, 0o750, exist_ok=True)
     os.chown(d, 0, p.pw_gid)
-    os.chmod(d, 0o750)
+    os.chmod(d, 0o750)  # NOSONAR - root writes, the group of the account reads
     root = pwd.getpwuid(0)
     line = '%s:x:%d:%d::%s:%s\n'
     write(d + '/passwd', ''.join(line % (x.pw_name, x.pw_uid, x.pw_gid, x.pw_dir, '/bin/bash') for x in (root, p)), 0o640, p.pw_gid)
@@ -507,6 +511,8 @@ def save_apps(user, apps, suspended=None):
 
 
 def unit(user, name):
+    if not RE_USER.fullmatch(user) or not RE_APP.fullmatch(name):
+        raise Error('invalid name')
     # the name of an application has no dot: the last one separates it from the user
     return 'kloxo-app-%s.%s.service' % (user, name)
 
@@ -1073,7 +1079,7 @@ def cmd_apply():
         return
     os.makedirs(STATE, 0o700, exist_ok=True)
     os.makedirs(BASE + '/bin', exist_ok=True)
-    os.chmod(BASE, 0o755)
+    os.chmod(BASE, 0o755)  # NOSONAR - read by every account, written by root only
     for f in filter(os.path.isfile, glob.glob(KP + '/file/devtools/bin/*')):
         with open(f, encoding='utf-8') as h:
             write(BASE + '/bin/' + os.path.basename(f), h.read(), 0o755)
