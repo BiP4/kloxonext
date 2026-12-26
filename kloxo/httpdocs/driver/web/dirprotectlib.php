@@ -75,6 +75,17 @@ class Dirprotect extends Lxdb
 
 	static function add($parent, $class, $param)
 	{
+		global $login;
+
+		// KloxoNext - they are written in the configuration of the web server
+		if (!KnWebGuard::validPath($param['path'])) {
+			throw new lxException($login->getThrow('dirprotect_path_not_valid'), 'path', 'path');
+		}
+
+		if (!KnWebGuard::validRealm($param['authname'])) {
+			throw new lxException($login->getThrow('dirprotect_name_not_valid'), 'authname', 'authname');
+		}
+
 		$param['parent_clname'] = $parent->getClName();
 		$param['syncserver'] = $parent->syncserver;
 		$param['path'] = coreFfile::getRealpath($param['path']);

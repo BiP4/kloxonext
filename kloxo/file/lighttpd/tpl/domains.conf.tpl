@@ -104,25 +104,6 @@ if ($indexorder) {
 $indexorder = '"' . $indexorder . '"';
 $indexorder = str_replace(' ', '", "', $indexorder);
 
-if ($blockips) {
-	$biptemp = array();
-	foreach ($blockips as &$bip) {
-		if (strpos($bip, ".*.*.*") !== false) {
-			$bip = str_replace(".*.*.*", ".0.0/8", $bip);
-		}
-		if (strpos($bip, ".*.*") !== false) {
-			$bip = str_replace(".*.*", ".0.0/16", $bip);
-		}
-		if (strpos($bip, ".*") !== false) {
-			$bip = str_replace(".*", ".0/24", $bip);
-		}
-		$biptemp[] = $bip;
-	}
-	$blockips = $biptemp;
-
-	$blockips = implode('|', (array)$blockips);
-}
-
 $userinfo = posix_getpwnam($user);
 
 if ($userinfo) {
@@ -641,36 +622,8 @@ if ($redirectionremote) {
 		}
 	}
 
-	if (!$reverseproxy) {
-		if ($dirprotect) {
-			foreach ($dirprotect as $k) {
-				$protectpath = $k['path'];
-				$protectauthname = $k['authname'];
-				$protectfile = str_replace('/', '_', $protectpath) . '_';
-?>
-
-	$HTTP["url"] =~ "^/<?=$protectpath;?>[/$]" {
-		auth.backend = "htpasswd"
-		auth.backend.htpasswd.userfile = "/home/httpd/" + var.domain + "/__dirprotect/<?=$protectfile;?>"
-		auth.require = ( "/<?=$protectpath;?>" => (
-		"method" => "basic",
-		"realm" => "<?=$protectauthname;?>",
-		"require" => "valid-user"
-		))
-	}
-<?php
-			}
-		}
-	}
-
-	if ($blockips) {
-?>
-
-	$HTTP["remoteip"] =~ "{<?=$blockips;?>}" {
-		url.access-deny = ( "" )
-	}
-<?php
-	}
+	// KloxoNext - also with Apache behind: lighttpd sends files itself
+	print(KnWebGuard::lighttpd($domainname, $dirprotect, $blockips));
 ?>
 
 	var.kloxoportssl = "<?=$kloxoportssl;?>"

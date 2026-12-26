@@ -51,7 +51,6 @@ class Service__Linux extends Lxlclass
 			'httpd'           => 'Apache web server',
 			'nginx'           => 'Nginx web server',
 			'lighttpd'        => 'Lighttpd web server',
-			'hiawatha'        => 'Hiawatha web server',
 			'varnish'         => 'Varnish web cache',
 			'squid'           => 'Squid web cache',
 			'trafficserver'   => 'Apache Traffic Server web cache',

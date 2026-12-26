@@ -23,14 +23,14 @@ else
 	fi
 
 	## KloxoNext - another web server was chosen: the old one gives its ports back first, otherwise
-	## the new one cannot start (Apache too, when it goes behind nginx, lighttpd or hiawatha)
+	## the new one cannot start (Apache too, when it goes behind nginx or lighttpd)
 	svc_enabled() {
 		[ "$(systemctl is-enabled "$1" 2>/dev/null)" == "enabled" ] || [ "$(chkconfig --list "$1" 2>/dev/null|grep ':on')" != "" ]
 	}
 
 	if [ "${stype}" == "systemd" ] && [[ " ${list[*]} " == *" nginx "* ]] ; then
 		front_waits=""
-		for item in lighttpd nginx hiawatha httpd ; do
+		for item in lighttpd nginx httpd ; do
 			if svc_enabled "${item}" ; then
 				[ "${item}" != "httpd" ] && ! systemctl is-active -q "${item}" && front_waits="yes"
 			elif systemctl is-active -q "${item}" ; then

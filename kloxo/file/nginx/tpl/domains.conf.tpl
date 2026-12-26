@@ -132,23 +132,6 @@ if ($indexorder) {
 	$indexorder = implode(' ', (array)$indexorder);
 }
 
-if ($blockips) {
-	$biptemp = array();
-	foreach ($blockips as &$bip) {
-		if (strpos($bip, ".*.*.*") !== false) {
-			$bip = str_replace(".*.*.*", ".0.0/8", $bip);
-		}
-		if (strpos($bip, ".*.*") !== false) {
-			$bip = str_replace(".*.*", ".0.0/16", $bip);
-		}
-		if (strpos($bip, ".*") !== false) {
-			$bip = str_replace(".*", ".0/24", $bip);
-		}
-		$biptemp[] = $bip;
-	}
-	$blockips = $biptemp;
-}
-
 $userinfo = posix_getpwnam($user);
 
 if ($userinfo) {
@@ -213,6 +196,9 @@ if (intval($static_files_expire) > -1) {
 if ($disabled) {
 	$cpdocroot = $statsdocroot = $webmaildocroot = $webdocroot = $disabledocroot;
 }
+
+// KloxoNext - also with Apache behind: nginx sends images and Node.js applications itself
+print(KnWebGuard::nginxMaps($domainname, $dirprotect));
 
 foreach ($certnamelist as $ip => $certname) {
 	$count = 0;
@@ -648,39 +634,9 @@ server {
 			}
 		}
 
-		if (!$reverseproxy) {
-			if ($dirprotect) {
-				foreach ($dirprotect as $k) {
-					$protectpath = $k['path'];
-					$protectauthname = $k['authname'];
-					$protectfile = str_replace('/', '_', $protectpath) . '_';
-?>
-
-	set $var_std_protectpath '<?=$protectpath;?>';
-	set $var_std_protectauthname '<?=$protectauthname;?>';
-	set $var_std_protectfile '<?=$protectfile;?>';
-
-	include '<?=getLinkCustomfile($globalspath, "dirprotect_standard.conf");?>';
-<?php
-				}
-			}
-		}
-
-		if ($blockips) {
-?>
-
-	location ^~ /(.*) {
-<?php
-			foreach ($blockips as &$bip) {
-?>
-		deny   <?=$bip;?>;
-<?php
-			}
-?>
-		allow  all;
-			}
-<?php
-	}
+		// KloxoNext - on the whole server, by address: a location for a folder leaves its PHP files to the
+		// location for .php
+		print(KnWebGuard::nginxServer($domainname, $dirprotect, $blockips));
 ?>
 
 	set $var_kloxoportssl '<?=$kloxoportssl;?>';

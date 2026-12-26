@@ -359,7 +359,6 @@ class Web extends Lxdb
 	static $__desc_time_out = array("", "", "time_out");
 
 	static $__desc_microcache_time = array("", "", "microcache_time");
-	static $__desc_microcache_insert_into = array("", "", "microcache_insert_into");
 
 	static $__desc_general_header = array("t", "", "general_header");
 	static $__desc_https_header = array("t", "", "https_header");
@@ -1513,6 +1512,21 @@ HTML);
 		return $param;
 	}
 
+	function updateBlockip($param)
+	{
+		global $login;
+
+		$nets = KnWebGuard::nets($param['text_blockip'], $bad);
+
+		if ($bad) {
+			throw new lxException($login->getThrow('blockip_not_valid'), 'text_blockip', implode(', ', array_slice($bad, 0, 5)));
+		}
+
+		$param['text_blockip'] = implode("\n", $nets);
+
+		return $param;
+	}
+
 //	function updateWebselector($param)
 	function updateWebfeatures($param)
 	{
@@ -1539,14 +1553,6 @@ HTML);
 			}
 		}
 
-		if (isset($param['microcache_insert_into'])) {
-			$param['microcache_insert_into'] = self::cleanInsertInto($param['microcache_insert_into']);
-
-			if ($param['microcache_insert_into'] === null) {
-				throw new lxException($login->getThrow('webfeatures_insert_into_not_valid'), 'microcache_insert_into', 'microcache_insert_into');
-			}
-		}
-
 		foreach (array('general_header', 'https_header') as $k) {
 			if (isset($param[$k])) {
 				$param[$k] = self::cleanHeaders($param[$k], $bad);
@@ -1557,7 +1563,7 @@ HTML);
 			}
 		}
 
-		foreach (array('web_selected', 'php_selected', 'time_out', 'microcache_time', 'microcache_insert_into',
+		foreach (array('web_selected', 'php_selected', 'time_out', 'microcache_time',
 				'general_header', 'https_header', 'static_files_expire', 'disable_pagespeed') as $k) {
 			if (isset($param[$k])) {
 				$this->$k = $param[$k];
@@ -1600,19 +1606,6 @@ HTML);
 	}
 
 	/** a file inside the document root ("/index.php"), null when not valid; no name starts with a dot */
-	static function cleanInsertInto($value)
-	{
-		$value = is_scalar($value) ? trim((string)$value) : '?';
-
-		if ($value === '') {
-			return self::getMicrocacheInsertIntoDefault();
-		}
-
-		$value = '/' . ltrim($value, '/');
-
-		return ((strlen($value) < 256) && preg_match('#^(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$#D', $value)) ? $value : null;
-	}
-
 	/**
 	 * The valid lines, as: Name "value". $bad gets the numbers of the other ones.
 	 *
@@ -1912,9 +1905,6 @@ HTML);
 
 				$vlist['microcache_time'] = null;
 				$this->setDefaultValue('microcache_time', self::getMicrocacheTimeDefault());
-//				$vlist['microcache_insert_into'] = null;
-				$vlist['microcache_insert_into'] = array('m', array('pretext' => "{$this->getFullDocRoot()}"));;
-				$this->setDefaultValue('microcache_insert_into', self::getMicrocacheInsertIntoDefault());
 
 				$vlist['disable_pagespeed'] = null;
 				$this->setDefaultValue('disable_pagespeed', 'off');
@@ -2073,11 +2063,6 @@ HTML);
 	static function getMicrocacheTimeDefault()
 	{
 		return '5';
-	}
-
-	static function getMicrocacheInsertIntoDefault()
-	{
-		return '/index.php';
 	}
 
 	static function getGeneralHeaderDefault()

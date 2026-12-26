@@ -6029,7 +6029,7 @@ function setFixChownChmod($select, $nolog = null)
 	setKloxoCexeChownChmod($nolog);
 	setKloxoHttpdChownChmod($nolog);
 
-	$webs = array('apache', 'lighttpd', 'nginx', 'hiawatha');
+	$webs = array('apache', 'lighttpd', 'nginx');
 
 	foreach ($webs as $k => $v) {
 		setWebDriverChownChmod($v, $nolog);
@@ -6671,21 +6671,59 @@ function setInitialServer($nolog = null)
 
 	exec("sh /script/fixlxphpexe");
 	exec("sh /script/set-kloxo-apps-php");
-
-	fix_hiawatha();
 }
 
-function fix_hiawatha()
+/**
+ * KloxoNext - Hiawatha is not a web server of the panel any more. A server that used it goes on
+ * with nginx (hiawathaproxy: nginxproxy). What an administrator wrote there (conf/customs, custom.*) stays.
+ */
+function kn_web_driver_without_hiawatha($driver)
 {
-	if (isServiceExists('hiawatha')) {
-		$webdrv = slave_get_driver('web');
+	return str_replace('hiawatha', 'nginx', (string)$driver);
+}
 
-		if (strpos($webdrv, 'hiawatha') !== false) {
-			exec("chkconfig hiawatha on >/dev/null 2>&1");
-		} else {
-			exec("chkconfig hiawatha off >/dev/null 2>&1; service hiawatha stop >/dev/null 2>&1");
+/** before anything uses the driver: its classes are gone */
+function kn_replace_hiawatha($nolog = null)
+{
+	global $sgbl;
+
+	$rmt = lfile_get_unserialize('../etc/slavedb/driver');
+
+	if (is_object($rmt) && isset($rmt->data['web']) && (strpos((string)$rmt->data['web'], 'hiawatha') !== false)) {
+		$rmt->data['web'] = kn_web_driver_without_hiawatha($rmt->data['web']);
+		slave_save_db('driver', $rmt->data);
+		log_cleanup("- Hiawatha is not supported any more: the web server is now '{$rmt->data['web']}'", $nolog);
+	}
+
+	if ($sgbl->is_this_slave()) {
+		return;
+	}
+
+	// the choice for every server (also the slaves), as the panel has it
+	$db = new Sqlite(null, 'pserver');
+
+	foreach ((array)$db->getTable(array('nname')) as $r) {
+		$d = new Driver(null, null, $r['nname']);
+		$d->get();
+
+		if (($d->dbaction !== 'add') && isset($d->driver_b->pg_web) && (strpos((string)$d->driver_b->pg_web, 'hiawatha') !== false)) {
+			$d->driver_b->pg_web = kn_web_driver_without_hiawatha($d->driver_b->pg_web);
+			$d->setUpdateSubaction();
+			$d->write();
 		}
 	}
+}
+
+/** at the end of the cleanup, when the other web server runs */
+function kn_remove_hiawatha()
+{
+	if (OsPlatform::serviceExists('hiawatha')) {
+		log_cleanup('- Remove Hiawatha');
+		exec("systemctl disable --now hiawatha >/dev/null 2>&1");
+		OsPlatform::remove(array('hiawatha', 'hiawatha-addons'));
+	}
+
+	exec("sh /script/remove-hiawatha >/dev/null 2>&1");
 }
 
 function setSomePermissions($nolog = null)
@@ -6830,13 +6868,8 @@ function removeOtherDrivers($class = null, $nolog = null)
 				}
 
 				if (class_exists("{$k}__{$o}")) {
-					if ($o === 'hiawatha') {
-						exec_with_all_closed("service hiawatha stop; chkconfig hiawatha off >/dev/null 2>&1");
-						log_cleanup("- Deactivated {$k}__{$o}", $nolog);
-					} else {
-						log_cleanup("- Uninstall {$k}__{$o}", $nolog);
-						exec_class_method("{$k}__{$o}", "uninstallMe");
-					}
+					log_cleanup("- Uninstall {$k}__{$o}", $nolog);
+					exec_class_method("{$k}__{$o}", "uninstallMe");
 				}
 			}
 		}
@@ -7715,43 +7748,33 @@ function setCopyWebConfFiles($webdriver, $nolog = null)
 		setApacheListen();
 	}
 
-	if ($webdriver !== 'hiawatha') {
-		$dirs = array($pathconf, $pathconfd);
+	$dirs = array($pathconf, $pathconfd);
 
-		foreach ($dirs as &$d) {
-			if (!file_exists($d)) {
-				exec("mkdir -p {$d}");
-			}
-		}
-
-		if ($webdriver === 'lighttpd') {
-			// MR -- lighttpd problem if /var/log/lighttpd not apache:apache chown
-			lxfile_unix_chown("/var/log/{$webdriver}", "apache:apache");
-			@chmod("/var/log/{$webdriver}", 0750);
-		}
-
-		$addition = '';
-	} else {
-		if (isWebProxy()) {
-			$addition = '_proxy';
-		} else {
-			$addition = '_standard';
+	foreach ($dirs as &$d) {
+		if (!file_exists($d)) {
+			exec("mkdir -p {$d}");
 		}
 	}
 
-	$s = "{$aliasdriver}{$addition}.conf";
+	if ($webdriver === 'lighttpd') {
+		// MR -- lighttpd problem if /var/log/lighttpd not apache:apache chown
+		lxfile_unix_chown("/var/log/{$webdriver}", "apache:apache");
+		@chmod("/var/log/{$webdriver}", 0750);
+	}
+
+	$s = "{$aliasdriver}.conf";
 	$t = getLinkCustomfile("{$pathdrv}/etc/conf", $s);
 
 	log_cleanup("- Copy etc/conf/{$s} to {$pathconf}/{$aliasdriver}.conf", $nolog);
 	if ($webdriver === 'apache') {
 		if (file_exists("../etc/flag/use_apache24.flg")) {
-			lxfile_cp(getLinkCustomfile("{$pathdrv}/etc/conf", "{$aliasdriver}{$addition}24.conf"),
+			lxfile_cp(getLinkCustomfile("{$pathdrv}/etc/conf", "{$aliasdriver}24.conf"),
 				"{$pathconf}/{$aliasdriver}.conf");
 		} else {
-			lxfile_cp($t, "{$pathconf}/{$aliasdriver}{$addition}.conf");
+			lxfile_cp($t, "{$pathconf}/{$aliasdriver}.conf");
 		}
 	} else {
-		lxfile_cp($t, "{$pathconf}/{$aliasdriver}{$addition}.conf");
+		lxfile_cp($t, "{$pathconf}/{$aliasdriver}.conf");
 	}
 	// MR - remove unwanted files
 	if ($webdriver === 'apache') {
@@ -8694,7 +8717,7 @@ function setAllWebServerInstall($nolog = null)
 	$list = getAllRealWebDriverList();
 
 	$ws = array('nginx' => 'nginx nginx-module* GeoIP fcgiwrap --disablerepo=appstream', 'lighttpd' => 'lighttpd lighttpd-fastcgi',
-		'hiawatha' => 'hiawatha hiawatha-addons', 'httpd' => 'httpd httpd-tools httpd-filesystem');
+		'httpd' => 'httpd httpd-tools httpd-filesystem');
 
 	$hm = array('httpd' => 'mod_ssl mod_security mod_session mod_ruid2 mod_suphp mod_fastcgi mod_fcgid mod_evasive ');
 
@@ -8808,7 +8831,7 @@ function setActivateWebServer($nolog = null)
 		$a = OsPlatform::serviceName($a);
 		exec("systemctl enable " . escapeshellarg($a) . " >/dev/null 2>&1 || chkconfig {$a} on >/dev/null 2>&1");
 
-		// KloxoNext - CGI for nginx/hiawatha comes from kloxo-fcgiwrap (setup-awstats)
+		// KloxoNext - CGI for nginx comes from kloxo-fcgiwrap (setup-awstats)
 	}
 
 	// KloxoNext - stop web servers that are no longer selected (they would keep port 80)
@@ -8818,7 +8841,7 @@ function setActivateWebServer($nolog = null)
 		$keep[] = OsPlatform::serviceName(($v === 'apache') ? 'httpd' : $v);
 	}
 
-	foreach (array('httpd', 'nginx', 'lighttpd', 'hiawatha') as $w) {
+	foreach (array('httpd', 'nginx', 'lighttpd') as $w) {
 		$u = OsPlatform::serviceName($w);
 
 		if (!in_array($u, $keep, true) && OsPlatform::serviceExists($u)) {
@@ -8924,7 +8947,7 @@ function setPhpUpdate($nolog = null)
 function setCopyIndexFileToAwstatsDir($nolog = null)
 {
 	// KloxoNext - build /home/kloxo/httpd/awstats/wwwroot from the distro awstats
-	// package and start the CGI gateway used by nginx/hiawatha (kloxo-fcgiwrap)
+	// package and start the CGI gateway used by nginx (kloxo-fcgiwrap)
 	log_cleanup("Setup AWStats web tree and CGI gateway", $nolog);
 	exec("sh /script/setup-awstats >/dev/null 2>&1");
 }

@@ -26,7 +26,6 @@ INSERT IGNORE INTO `service` (`nname`, `parent_clname`, `parent_cmlist`, `servic
 ('httpd___localhost', 'pserver-localhost', '', 'httpd', 'Apache Web Server', 'httpd', 'localhost', '', ''),
 ('lighttpd___localhost', 'pserver-localhost', '', 'lighttpd', 'Lighttpd Web Server', 'lighttpd', 'localhost', '', ''),
 ('nginx___localhost', 'pserver-localhost', '', 'nginx', 'Nginx Web Server', 'nginx', 'localhost', '', ''),
-('hiawatha___localhost', 'pserver-localhost', '', 'hiawatha', 'Hiawatha Web Server (use by KloxoNG)', 'hiawatha', 'localhost', '', ''),
 ('varnish___localhost', 'pserver-localhost', '', 'varnish', 'Varnish Web Cache', 'varnish', 'localhost', '', ''),
 ('squid___localhost', 'pserver-localhost', '', 'squid', 'Squid Web Cache', 'squid', 'localhost', '', ''),
 ('trafficserver___localhost', 'pserver-localhost', '', 'trafficserver', 'Apache Traffic Server Web Cache', 'trafficserver', 'localhost', '', ''),
@@ -246,3 +245,6 @@ ALTER TABLE `client` ADD COLUMN IF NOT EXISTS `priv_q_nodeapp_num` VARCHAR(255) 
 ALTER TABLE `client` ADD COLUMN IF NOT EXISTS `used_q_nodeapp_num` VARCHAR(255) NULL DEFAULT NULL;
 UPDATE `client` SET `priv_q_nodeapp_num` = IF(`nname` = 'admin', 'Unlimited', '5') WHERE `priv_q_nodeapp_num` IS NULL;
 UPDATE `client` SET `used_q_nodeapp_num` = '0' WHERE `used_q_nodeapp_num` IS NULL;
+
+-- KloxoNext - Hiawatha is not a web server of the panel any more
+DELETE FROM `service` WHERE `servicename` = 'hiawatha';

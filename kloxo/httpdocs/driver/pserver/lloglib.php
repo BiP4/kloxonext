@@ -92,12 +92,6 @@ class Llog extends Lxclass {
 			'nginx/access.log' => 'Nginx Access',
 			'nginx/error.log' => 'Nginx Error',
 
-			'hiawatha/system.log' => 'Hiawatha System',
-			'hiawatha/garbage.log' => 'Hiawatha Garbage',
-			'hiawatha/access.log' => 'Hiawatha Access',
-			'hiawatha/error.log' => 'Hiawatha Error',
-			'hiawatha/exploit.log' => 'Hiawatha Exploit',
-
 			'named/' => 'Named',
 			'djbdns.log' => 'DJBDns',
 			'nsd.log' => 'NSD',

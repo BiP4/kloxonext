@@ -1,5 +1,5 @@
 [Unit]
-Description=KloxoNext CGI gateway (fcgiwrap) for AWStats and cgi-bin under nginx/hiawatha
+Description=KloxoNext CGI gateway (fcgiwrap) for AWStats and cgi-bin under nginx
 Documentation=https://github.com/BiP4/kloxonext
 After=network.target
 

@@ -125,7 +125,6 @@ tar -czf $kloxoflname-$ver.tar.gz "./$kloxoflname-$ver/bin" "./$kloxoflname-$ver
 	--exclude "./$kloxoflname-$ver/init/kloxo_php_active" \
 	--exclude "./$kloxoflname-$ver/init/*.sock" \
 	--exclude "./$kloxoflname-$ver/init/*.pid" \
-	--exclude "./$kloxoflname-$ver/init/kloxo-hiawatha" \
 	--exclude "./$kloxoflname-$ver/init/kloxo-phpcgi" \
 	--exclude "./$kloxoflname-$ver/*.old" \
 	--exclude "./$kloxoflname-$ver/*.bck" \

@@ -27,6 +27,9 @@ function updatecleanup_main()
 
 	log_cleanup("*** Execute Update (cleanup) - BEGIN ***");
 
+	// before anything asks for the class of the web server
+	kn_replace_hiawatha();
+
 	if ($opt['type'] === 'master') {
 		$sgbl->slave = false;
 		
@@ -107,8 +110,7 @@ function updatecleanup_main()
 		symlink("/var/installatron/frontend", "/usr/local/lxlabs/kloxo/httpdocs/installatron");
 	}
 
-	log_cleanup("- Fix Hiawatha service");
-	fix_hiawatha();
+	kn_remove_hiawatha();
 
 	log_cleanup("*** Execute Update (cleanup) - END ***");
 }

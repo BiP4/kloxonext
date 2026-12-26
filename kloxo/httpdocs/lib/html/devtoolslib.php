@@ -211,16 +211,10 @@ class KnDev
 	/** create or change an application: [answer of kn-dev, error] */
 	static function save($client, $d)
 	{
-		global $gbl;
-
 		$domain = strtolower(trim(isset($d['domain']) ? (string)$d['domain'] : ''));
 
 		if (($domain !== '') && !in_array($domain, self::domains($client), true)) {
 			return array(null, "{$domain} is not a domain of this account (on its web server).");
-		}
-
-		if (($domain !== '') && (strpos($gbl->getSyncClass(null, self::serverOf($client), 'web'), 'hiawatha') === 0)) {
-			return array(null, 'Hiawatha is the web server and cannot serve Node.js applications: nginx, Apache or Lighttpd can.');
 		}
 
 		$max = self::limit($client);

@@ -4,7 +4,7 @@
 #    KloxoNext - the web servers read their configuration again without a restart: open connections
 #    are not cut and no site is down. The panel runs it after every change of a site.
 #
-#      sh /script/reload-web          PHP-FPM (only when its pools changed), lighttpd, nginx, hiawatha, httpd
+#      sh /script/reload-web          PHP-FPM (only when its pools changed), lighttpd, nginx, httpd
 #      sh /script/reload-php-fpm      PHP-FPM, always (php.ini may have changed)
 #
 #    - A configuration with errors is not loaded: the service goes on with the one it has (exit code 1).
@@ -188,7 +188,7 @@ else
 fi
 
 list=("${list_phpfpm[@]}")
-[ "${what}" == "web" ] && list+=(lighttpd nginx hiawatha httpd)
+[ "${what}" == "web" ] && list+=(lighttpd nginx httpd)
 
 ret=0
 

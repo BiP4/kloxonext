@@ -121,6 +121,7 @@ $gl_class_array["clamav"] = "driver/pserver/clamavlib.php";
 $gl_class_array["virusalert"] = "driver/pserver/clamavlib.php";
 // KloxoNext - Node.js and Composer (Admin > Server, Account > Node.js Applications, Composer)
 $gl_class_array["kndev"] = "lib/html/devtoolslib.php";
+$gl_class_array["knwebguard"] = "lib/html/webguardlib.php";
 $gl_class_array["devtools"] = "lib/html/devtoolslib.php";
 $gl_class_array["nodeapp"] = "lib/html/devtoolslib.php";
 $gl_class_array["phpcomposer"] = "lib/html/devtoolslib.php";

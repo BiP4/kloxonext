@@ -27,7 +27,7 @@ class Client:
         r = self.o.open(urllib.parse.urljoin(URL, u), data=urllib.parse.urlencode(data).encode() if data else None, timeout=120)
         return r.geturl(), r.read().decode('utf-8', 'replace')
 FULL = '/home/%s/%s' % (USER, DOM)
-FIELDS = 'web_selected php_selected general_header https_header static_files_expire time_out microcache_time microcache_insert_into'.split()
+FIELDS = 'web_selected php_selected general_header https_header static_files_expire time_out microcache_time'.split()
 def page(c):
     q = 'frm_o_o[0][class]=domain&frm_o_o[0][nname]=%s&frm_o_o[1][class]=web&frm_action=updateform&frm_subaction=webfeatures' % DOM
     return c.get('/display.php?' + urllib.parse.quote(q, safe='=&'))[1]
@@ -36,7 +36,7 @@ def form(t):
     d = {k: v for k, v in (('web_selected', 'back-end'), ('php_selected', '--PHP Used--')) if 'frm_web_c_' + k in t}
     for k in ('general_header', 'https_header'):
         d[k] = html.unescape(re.search(r'name="frm_web_c_%s"[^>]*>(.*?)</textarea>' % k, t, re.S).group(1)).strip()
-    for k in ('static_files_expire', 'time_out', 'microcache_time', 'microcache_insert_into'):
+    for k in ('static_files_expire', 'time_out', 'microcache_time'):
         d[k] = html.unescape(re.search(r'name="frm_web_c_%s" value="([^"]*)"' % k, t).group(1))
     return d
 def save(c, **kw):
@@ -101,13 +101,13 @@ try:
 
     print('- normal values, saved by the client')
     d = form(page(c))
-    proxy, hiawatha = 'web_selected' in d, os.path.exists('/opt/configs/hiawatha/conf/domains/%s.conf' % DOM)
-    if not (proxy and hiawatha): print('  (proxy: %s, hiawatha: %s: what needs them is not tested)' % (proxy, hiawatha))
-    ok('the form has the defaults', d['general_header'] == DEF and d['time_out'] == '300' and d['microcache_insert_into'] == '/index.php', d)
+    proxy = 'web_selected' in d
+    if not proxy: print('  (no proxy: what needs one is not tested)')
+    ok('the form has the defaults', d['general_header'] == DEF and d['time_out'] == '300', d)
     base = confs()
     ok('defaults saved', save(c) == '' and confs() == base and not good(), good())
     e = save(c, general_header='Content-Security-Policy "%s"\n\nReferrer-Policy strict-origin\n Permissions-Policy   "geolocation=(), camera=(self)" always\nX-Powered-By "me"' % CSP,
-             https_header='Strict-Transport-Security "%s"' % HSTS, time_out='600', microcache_time='30', static_files_expire='30', microcache_insert_into='wp/index.php', web_selected='front-end')
+             https_header='Strict-Transport-Security "%s"' % HSTS, time_out='600', microcache_time='30', static_files_expire='30', web_selected='front-end')
     ok('CSP, HSTS and the others saved', e == '', e)
     ok('  as clean lines in the database', db('general_header').split('\\n')[1:3] == ['Referrer-Policy "strict-origin"', 'Permissions-Policy "geolocation=(), camera=(self)"'], db('general_header'))
     n, a, l = conf('nginx'), conf('apache'), conf('lighttpd')
@@ -120,7 +120,7 @@ try:
     ok('a value of 4000 characters', save(c, general_header='Content-Security-Policy "%s"' % ('a' * 4000)) == '' and not good(), good())
     ok('  4001 refused', 'line 1' in save(c, general_header='Content-Security-Policy "%s"' % ('a' * 4001)))
     ok('-1 turns off', save(c, microcache_time='-1', static_files_expire='-1', general_header=DEF) == '' and '# No static files expire' in conf('nginx') and 'proxy_cache_valid 200' not in conf('nginx') and not good(), good())
-    e = save(c, time_out='0', microcache_time='0', static_files_expire='0', microcache_insert_into='', general_header='', https_header='', web_selected='back-end')
+    e = save(c, time_out='0', microcache_time='0', static_files_expire='0', general_header='', https_header='', web_selected='back-end')
     ok('0 and blank reset', e == '' and confs() == base and db('time_out') == '300', (e, db('time_out')))
 
     print('- hostile values, saved by the client')
@@ -137,9 +137,6 @@ try:
         for v in nums + (['-1', '86401'] if k == 'time_out' else ['3651'] if k == 'static_files_expire' else []):
             e = save(c, **{k: v})
             ok('%s: %r' % (k, v), k in e, e)
-    for v in ('/../x.php', '/a/../../x', '/a/..', '/x;id;', '/$(id).php', '/`id`', '/a b', "/a'b", '/a|b', '/a>b', '/.htaccess', '/a/', '/a\nb', '/a&b', '/*', '/' + 'a' * 255):
-        e = save(c, microcache_insert_into=v)
-        ok('microcache_insert_into: %r' % v[:30], 'microcache_insert_into' in e, e)
     for k, v in (('web_selected', 'x; }'), ('php_selected', 'php84m.sock; }'), ('php_selected', '--PHP Used--;')):
         e = save(c, **{k: v})
         ok('%s: %r' % (k, v), k in e, e)
@@ -159,31 +156,9 @@ try:
         setdb(time_out=v, microcache_time=v, static_files_expire=v)
         fixweb()
         ok('number %r' % v, confs() == base)
-    proof = '/usr/local/lxlabs/kloxo/httpdocs/knwf-proof'
-    x = FULL + '/x;touch knwf-proof;'
-    open(x, 'w').write('x')
-    setdb(**dict(NONE, microcache_insert_into='/x;touch knwf-proof;', web_selected='x; }', php_selected='x; }'))
+    setdb(**dict(NONE, web_selected='x; }', php_selected='x; }'))
     fixweb()
-    ok('a command in the path is not run', confs() == base and not os.path.exists(proof))
-    os.unlink(x)
-
-    print('- the file with the microcache line')
-    shutil.rmtree('/root/wfdir', ignore_errors=True)
-    os.mkdir('/root/wfdir'); open('/root/wfdir/index.php', 'w').write('root\n')
-    os.symlink('/root/wfdir', FULL + '/d')
-    setdb(**dict(NONE, microcache_insert_into='/d/index.php'))
-    fixweb()
-    ok('a file of root behind a link is not changed', open('/root/wfdir/index.php').read() == 'root\n', open('/root/wfdir/index.php').read())
-    os.unlink(FULL + '/d'); shutil.rmtree('/root/wfdir')
-    p = FULL + '/index.php'
-    open(p, 'w').write('<?php echo 1;\n'); shutil.chown(p, USER, USER)
-    setdb(**NONE)
-    fixweb()
-    ok('the one of the site is, once', not hiawatha or open(p).read() == '<?php header("X-Hiawatha-Cache: 5"); ?>\n<?php echo 1;\n' and shutil._get_uid(USER) == os.stat(p).st_uid, open(p).read())
-    setdb(microcache_time='-1')
-    fixweb()
-    ok('and not with -1', open(p).read() == '<?php echo 1;\n', open(p).read())
-    ok('nginx -t, httpd -t', not good(), good())
+    ok('choices that do not exist', confs() == base)
 finally:
     setdb(**NONE)
     fixweb()

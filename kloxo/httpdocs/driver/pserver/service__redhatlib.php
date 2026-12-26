@@ -58,14 +58,12 @@ class Service__Redhat extends lxDriverClass
 				break;
 
 			case "toggle_boot_state":
-				if ($this->main->servicename !== 'hiawatha') {
-					if ($this->main->isOn('boot_state')) {
-					//	lxshell_return("chkconfig", $this->main->servicename, 'on');
-						exec("chkconfig {$this->main->servicename} on >/dev/null 2>&1");
-					} else {
-					//	lxshell_return("chkconfig", $this->main->servicename, 'off');
-						exec("chkconfig {$this->main->servicename} off >/dev/null 2>&1");
-					}
+				if ($this->main->isOn('boot_state')) {
+				//	lxshell_return("chkconfig", $this->main->servicename, 'on');
+					exec("chkconfig {$this->main->servicename} on >/dev/null 2>&1");
+				} else {
+				//	lxshell_return("chkconfig", $this->main->servicename, 'off');
+					exec("chkconfig {$this->main->servicename} off >/dev/null 2>&1");
 				}
 				
 				break;

@@ -309,22 +309,13 @@ function os_create_program_service()
 
 	$a = array('web', 'php', 'wrap');
 
-	if (getServiceType() === 'systemd') {
-		foreach ($a as $k => $v) {
-			lxfile_cp("{$sgbl->__path_program_root}/init/{$pgm}-{$v}.service", "/usr/lib/systemd/system/{$pgm}-{$v}.service");
-			lxfile_unix_chmod("/usr/lib/systemd/system/{$pgm}-{$v}.service", "0644");
-			exec("systemctl enable {$pgm}-{$v} >/dev/null 2>&1");
-		}
-
-		exec("systemctl daemon-reload");
-
-	} else {
-		foreach ($a as $k => $v) {
-			lxfile_cp("{$sgbl->__path_program_root}/init/{$pgm}-{$v}.init", "/etc/rc.d/init.d/{$pgm}-{$v}");
-			lxfile_unix_chmod("/etc/rc.d/init.d/{$pgm}-{$v}", "0755");
-			exec("chkconfig {$pgm}-{$v} on  >/dev/null 2>&1");
-		}
+	foreach ($a as $k => $v) {
+		lxfile_cp("{$sgbl->__path_program_root}/init/{$pgm}-{$v}.service", "/usr/lib/systemd/system/{$pgm}-{$v}.service");
+		lxfile_unix_chmod("/usr/lib/systemd/system/{$pgm}-{$v}.service", "0644");
+		exec("systemctl enable {$pgm}-{$v} >/dev/null 2>&1");
 	}
+
+	exec("systemctl daemon-reload");
 }
 
 function os_is_arch_sixfour()

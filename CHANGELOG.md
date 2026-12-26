@@ -26,6 +26,14 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
   because Apache still had port 80. The old web server gives its ports back first.
 - Fixed: Lighttpd did not serve the files of Let's Encrypt validations (it does not follow the link
   `/var/run`).
+- Hiawatha was removed. A server that used it continues with nginx (Hiawatha in front of Apache: nginx in
+  front of Apache) after the update; its service and package are removed, own files in `conf/customs` and
+  `custom.*` stay in `/opt/configs/hiawatha`. The field *Microcache Insert into*, only for Hiawatha, is gone.
+- Fixed: *Blocked IPs* and *Protected Directories* did nothing on nginx, and little on Lighttpd. They now
+  cover files, PHP, CGI and Node.js applications, also images that nginx sends itself with Apache behind it.
+- Security: the addresses, folder names and texts of these two pages are checked; a client could write into
+  the configuration of the web server with them.
+- *Blocked IPs* accepts `203.0.113.0/24` and IPv6; ranges like `10.*.*.*` were written as wrong addresses.
 
 ## 2026-12-26 - version 9.2.2
 

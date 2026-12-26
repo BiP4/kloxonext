@@ -151,8 +151,7 @@ an application. `npm install -g` installs into the home folder of the account.
 * A suspended account has its applications stopped; a deleted one leaves nothing behind.
 * MariaDB from an application: host `127.0.0.1`, not the socket.
 * The files of an application are in the backup of the account when they are below its home; its
-  settings (domain, variables) are not. Hiawatha cannot pass requests to applications: use nginx,
-  Apache or Lighttpd.
+  settings (domain, variables) are not.
 
 ## Third-party applications
 
@@ -283,7 +282,7 @@ does the same from the shell.
 | Apache        | ✓ (default)       | ✓            |
 | nginx → Apache proxy | ✓          | ✓            |
 | lighttpd      | ✓                 | ✓            |
-| Hiawatha, lighttpd/Hiawatha proxy | ✓ | –         |
+| lighttpd → Apache proxy | ✓       | –            |
 
 On Ubuntu, Apache runs on the same `/etc/httpd` tree as on EL (`sh /script/apache-debian-layout`
 builds it and points the `apache2` service at it), so the driver and templates are shared;
@@ -491,8 +490,6 @@ client (`pg_dump` custom format).
 | 5     | Firewall, custom/reverse DNS zones, Cloudflare DNS, jailed shell, web terminal | done  |
 | 6     | KloxoNG upgrade (RPM), spam filter, DKIM per domain, MySQL users, cron for clients, IPv6 | done |
 | 7     | Dedicated IPs, DNSSEC, PostgreSQL                                      | done          |
-
-Not done yet: Hiawatha on Ubuntu.
 
 ## Changes
 

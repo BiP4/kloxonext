@@ -1,0 +1,35 @@
+#!/bin/bash
+[ -z "$BASH_VERSION" ] && exec /bin/bash "$0" "$@"
+#
+#    KloxoNext - what the panel made for Hiawatha, no longer one of its web servers.
+#    Run by the cleanup. Stays: what an administrator wrote (conf/customs, custom.*).
+#
+
+conf="/opt/configs/hiawatha"
+panel="${KLOXO_PATH:-/usr/local/lxlabs/kloxo}"
+
+if [ -d "${conf}" ] ; then
+	rm -f "${conf}/conf/customs/_must-exists_.conf"
+	find "${conf}" ! -type d ! -path "${conf}/conf/customs/*" ! -name 'custom.*' -delete
+	find "${conf}" -depth -type d -empty -delete
+
+	[ -d "${conf}" ] && echo "- Left in ${conf}: $(find "${conf}" ! -type d | tr '\n' ' ')"
+fi
+
+# its own files belong to its package, when that one is still there
+if [ -d /etc/hiawatha ] && ! rpm -q hiawatha >/dev/null 2>&1 && [ ! -x /usr/sbin/hiawatha ] ; then
+	for f in hiawatha hiawatha_proxy hiawatha_standard cgi-wrapper ; do
+		rm -f "/etc/hiawatha/${f}.conf"
+	done
+
+	find /etc/hiawatha -depth -type d -empty -delete
+fi
+
+# an update of the panel does not delete the files that a new version no longer has
+rm -rf "${panel}/file/hiawatha"
+rm -f "${panel}"/httpdocs/driver/web/{web,serverweb,dirprotect}__hiawatha{,proxy}lib.php \
+	"${panel}"/init/{hiawatha.conf.base,hiawatha-mimetype.conf,kloxo-hiawatha,kloxo-hiawatha.pid} \
+	"${panel}"/init/kloxo-{web,php,wrap}.init "${panel}/etc/process/hiawatha" "${panel}/etc/list/hiawatha.lst" \
+	"${panel}"/pscript/{hiawatha-off,install-hiawatha-addons}
+
+exit 0

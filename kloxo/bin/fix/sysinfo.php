@@ -48,7 +48,7 @@ if (file_exists("{$kloxopath}/init/kloxo_use_php-cgi")) {
 
 $appApache = '--uninstalled--';
 exec("cat /usr/local/lxlabs/kloxo/etc/list/web.lst|tr ',' '\n'|awk -F\"_\" '{print $1}'|" .
-	"grep httpd|grep -v 'nginx\|tengine'|grep -v lighttpd|grep -v hiawatha", $apachelist);
+	"grep httpd|grep -v 'nginx\|tengine'|grep -v lighttpd", $apachelist);
 
 $out = null;
 foreach ($apachelist as $k => $v) {
@@ -62,7 +62,7 @@ foreach ($apachelist as $k => $v) {
 
 $appLighttpd = '--uninstalled--';
 exec("cat /usr/local/lxlabs/kloxo/etc/list/web.lst|tr ',' '\n'|awk -F\"_\" '{print $1}'|" .
-	"grep lighttpd|grep -v 'nginx\|tengine'|grep -v hiawatha", $lighttpdlist);
+	"grep lighttpd|grep -v 'nginx\|tengine'", $lighttpdlist);
 
 $out = null;
 foreach ($lighttpdlist as $k => $v) {
@@ -76,7 +76,7 @@ foreach ($lighttpdlist as $k => $v) {
 
 $appNginx = '--uninstalled--';
 exec("cat /usr/local/lxlabs/kloxo/etc/list/web.lst|tr ',' '\n'|awk -F\"_\" '{print $1}'|" .
-	"grep 'nginx\|tengine'|grep -v httpd|grep -v lighttpd|grep -v hiawatha", $nginxlist);
+	"grep 'nginx\|tengine'|grep -v httpd|grep -v lighttpd", $nginxlist);
 
 $out = null;
 foreach ($nginxlist as $k => $v) {
@@ -85,20 +85,6 @@ foreach ($nginxlist as $k => $v) {
 	if ($nginxbranch) {
 		exec("rpm -qa {$nginxbranch}", $out);
 		$appNginx = trim($out[0]);
-	}
-}
-
-$appHiawatha = '--uninstalled--';
-exec("cat /usr/local/lxlabs/kloxo/etc/list/web.lst|tr ',' '\n'|awk -F\"_\" '{print $1}'|" .
-	"grep hiawatha|grep -v httpd|grep -v lighttpd|grep -v nginx", $hiawathalist);
-
-$out = null;
-foreach ($hiawathalist as $k => $v) {
-	$hiawathabranch = getRpmBranchInstalled($v);
-
-	if ($hiawathabranch) {
-		exec("rpm -qa {$hiawathabranch}", $out);
-		$appHiawatha = trim($out[0]);
 	}
 }
 
@@ -320,7 +306,7 @@ echo "\n";
 echo "A. Control Panel:" .
 	"               \n"; // need more space because overwrite waiting line
 echo "   - Kloxo: {$kloxover}\n";
-echo "   - Web: {$appHiawatha}\n";
+echo "   - Web: {$appNginx}\n";
 echo "   - PHP: {$phpsbranch} - {$phpsver}\n";
 //echo "\n";
 echo "B. Plateform:\n";
@@ -354,7 +340,6 @@ if (file_exists("{$kloxopath}/etc/flag/enablemultiplephp.flg")) {
 }
 
 echo "   3. Web Used: " . slave_get_driver('web') . "\n";
-echo "     - Hiawatha: {$appHiawatha}\n";
 echo "     - Lighttpd: {$appLighttpd}\n";
 echo "     - Nginx: {$appNginx}\n";
 echo "     - Apache: {$appApache}\n";

@@ -15,7 +15,7 @@ if [ "$1" == "--help" ] || [ "$1" == "-h" ] ; then
 	exit
 fi
 
-# 'cgi' mode belonged to Hiawatha; nginx always talks to php-fpm
+# nginx always talks to php-fpm
 rm -f "${KLOXO_PATH}/init/kloxo_use_php-cgi"
 
 echo 'lxlabs ALL=(ALL:ALL) NOPASSWD:/usr/local/lxlabs/kloxo' > /etc/sudoers.d/mount

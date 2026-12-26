@@ -74,7 +74,7 @@ for x in "${listpath}"/set.*.lst ; do
 	echo "${a}" > "${listpath}/${n}.lst"
 
 	if [ "${n}" == "web" ] ; then
-		for w in httpd lighttpd nginx hiawatha ; do
+		for w in httpd lighttpd nginx ; do
 			echo "${a}" | tr ',' '\n' | grep "^${w}" | tr '\n' ',' | sed 's/,$//' > "${listpath}/${w}.lst"
 		done
 	fi

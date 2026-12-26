@@ -347,7 +347,7 @@ $__information['updateform_default_domain_pre'] = "<p>This will set the domain t
 	"<p>Just add an entry like this: <b>192.168.1.32 domain.com</b> on a separete line, ".
 	"and then you will be able to access the domain by typing it in your browser's url box.</p>";
 
-$__information['web_updateform_blockip_pre'] = "<p>Add one IP per line. If you want to add an IP range use the .*.* notation. For instance, 192.168.*.*.</p>".
+$__information['web_updateform_blockip_pre'] = "<p>Add one IP per line. A range is written 192.168.*.* or 192.168.0.0/16; IPv6 is accepted too (2001:db8::/64).</p>".
 	"<p>Please note, this is the only notation supported for ip ranges. The standard ip notation is not supported.</p>";
 
 $__information['web_updateform_statsconfig_pre'] = "<p>Every day, if the log file's size is larger than 50MB, they are moved into the client's home directory.</p>".
@@ -456,8 +456,6 @@ $__information['updateform_switchprogram_pre'] = "<p>Switching Programs will tak
 	"and install the new one using yum.</p>".
 	"<p>The log for this will be available in the 'shell_exec' file. All your information will be transparently migrated.</p>".
 	"<p>You will need to wait one minute before the new service properly restarts.</p>".
-	"<p>Add '<b>&lt;?php header(\"X-Hiawatha-Cache: 10\"); ?&gt;</b>' in top of index.php to boosting Hiawatha performance. ".
-	"Only Nginx and Hiawatha able to use 'microcache' at this moment.</p>".
 	"<p>All web servers already installed and it's make faster switch between them. If select/unselect 'Use Apache 2.4' and or 'Use Pagespeed' better choose other webserver (other than Apache or Proxy) and then select back to previous.</p>";
 
 $__information['updateform_permalink_pre'] = "<p>Kloxo comes with default permalink configuration for many apps.</p>".
@@ -959,7 +957,7 @@ $__information['updateform_webfeatures_pre'] =
 	"<p>If enable 'multiple php', possible select php for website under 'Php Selected'. " .
 	"Select '--Php Used--' mean use php where declare in 'Php Used' under 'Webserver Configure'.</p>" .
 	"<p>Set 'Timeout' (in seconds) to modified 'idle timeout' for php process.</p>" .
-	"<p>Set 'Microcache Time' (in seconds) to implement microcache for nginx or hiawatha.</p>" .
+	"<p>Set 'Microcache Time' (in seconds) to implement microcache for nginx.</p>" .
 	"<p>Use 'General Header' and 'HTTPS Header' default value for securing website in 'medium' level.</p>";
 
 $__information['phpmodule_list__pre'] = "<p>Click 'enable' ('+' sign) to enable module; click 'disable' ('-' sign) to disable module.</p>" .

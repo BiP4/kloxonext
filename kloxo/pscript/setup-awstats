@@ -5,7 +5,7 @@
 #
 #    Builds /home/kloxo/httpd/awstats/wwwroot (served by the stats.<domain>
 #    vhosts) from the distribution's awstats package, and runs fcgiwrap on
-#    /run/kloxo-fcgiwrap/fcgiwrap.sock so nginx/hiawatha can execute awstats.pl.
+#    /run/kloxo-fcgiwrap/fcgiwrap.sock so nginx can execute awstats.pl.
 #
 
 . /script/os.inc
@@ -76,7 +76,7 @@ fi
 mkdir -p "${WR}/cgi-bin" "${AW}/dirdata"
 
 # script + helpers (awstats.pl falls back to /usr/share/awstats/{lib,lang,plugins}).
-# Copies, not symlinks: lighttpd/hiawatha serve the stats host with symlinks
+# Copies, not symlinks: lighttpd serves the stats host with symlinks
 # disabled (403). Every cleanup copies them again, so package updates arrive.
 for f in $(dirname "${AWPL}")/aw*.pl ; do
 	[ -f "${f}" ] || continue

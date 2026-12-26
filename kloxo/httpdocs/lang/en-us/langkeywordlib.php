@@ -549,11 +549,13 @@ $__throw["create_certificate_failed"] = "Create Certificate failed";
 $__throw["ssl_name_not_allowed"] = "The certificate may have only valid names of the domains of this account";
 $__throw["ssl_field_not_valid"] = "This field of the certificate has characters that are not allowed";
 
+$__throw["blockip_not_valid"] = "Not an IP address or a network (203.0.113.5, 203.0.113.*, 203.0.113.0/24, 2001:db8::/64)";
+$__throw["dirprotect_path_not_valid"] = "The path of a directory has no quotes and no backslash";
+$__throw["dirprotect_name_not_valid"] = "The name shown to the visitors has letters, digits, spaces and . _ ( ) @ , : ! & + -";
 $__throw["webfeatures_choice_not_valid"] = "Choose one of the options of the list";
 $__throw["webfeatures_time_out_not_valid"] = "The timeout must be a number of seconds between 1 and 86400 (0 to reset)";
 $__throw["webfeatures_microcache_time_not_valid"] = "The microcache time must be a number of seconds, at most 31536000 (-1 to disable, 0 to reset)";
 $__throw["webfeatures_static_files_expire_not_valid"] = "Static files expire must be a number of days, at most 3650 (-1 to disable, 0 to reset)";
-$__throw["webfeatures_insert_into_not_valid"] = "Microcache insert into must be the path of a file in the document root, like /index.php (letters, digits, . _ - and /)";
 $__throw["webfeatures_header_not_valid"] = "Every header must be on its own line: the name, a space and the value in double quotes; the value may have at most 4000 characters, without double quotes, backslashes, dollar or percent signs";
 
 $__throw["invalid_port"] = "Invalid port (1-65535, not 80/443, SSL and plain ports must differ)";

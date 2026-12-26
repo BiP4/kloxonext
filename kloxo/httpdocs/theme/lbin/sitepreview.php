@@ -90,7 +90,7 @@ $ip = getOneIPForServer($server);
 $path = substr($request, strlen($domain));
 $domain = (string)$res[0]['nname'];
 
-// MR -- hiawatha need remove /
+// MR -- need remove /
 if (substr($path, -5, 5) === ".php/") {
 	$path = rtrim($path, "/");
 }

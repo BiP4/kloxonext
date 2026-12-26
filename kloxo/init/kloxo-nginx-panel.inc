@@ -10,7 +10,7 @@
 	add_header Referrer-Policy "same-origin" always;
 	add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
 
-	# block shellshock / httpoxy (former Hiawatha UrlToolkit rules)
+	# block shellshock / httpoxy
 	if ($http_user_agent ~ "\(\)\s*\{") { return 403; }
 	if ($http_referer ~ "\(\)\s*\{") { return 403; }
 	fastcgi_param HTTP_PROXY "";
@@ -116,7 +116,7 @@
 		fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;
 		fastcgi_param PATH_INFO $fastcgi_path_info;
 		fastcgi_param HTTPS $https if_not_empty;
-		fastcgi_param HTTP_SCHEME $scheme;   # set by Hiawatha, used by redirect.php
+		fastcgi_param HTTP_SCHEME $scheme;   # used by redirect.php
 		fastcgi_read_timeout 3600;
 		fastcgi_buffers 16 32k;
 		fastcgi_buffer_size 64k;

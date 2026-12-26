@@ -15,11 +15,7 @@ $driver['pserver'] = "linux";
 $driver['rubyrails'] = "linux";
 $driver['uuser'] = "linux";
 $driver['ftpuser'] = "pureftp";
-/*
-$driver['web'] = array("none", "apache", "lighttpd", "nginx", "hiawatha",  
-	"lighttpdproxy", "nginxproxy", "hiawathaproxy");
-*/
-$driver['web'] = array("none", "apache", "lighttpd", "nginx", "hiawatha", "lighttpdproxy", "nginxproxy", "hiawathaproxy");
+$driver['web'] = array("none", "apache", "lighttpd", "nginx", "lighttpdproxy", "nginxproxy");
 $driver['webcache'] = array("none", "varnish", "trafficserver", "squid");
 $driver['mmail'] = array("postfix", "qmail");
 $driver['cron'] = "linux";
@@ -31,8 +27,7 @@ $driver['phpmodule'] = "linux";
 
 // KloxoNext - on Debian/Ubuntu only the drivers adapted to its paths are offered:
 // nginx, Apache through the Red Hat layout built by /script/apache-debian-layout
-// (also behind nginx as proxy) and lighttpd (/script/lighttpd-modules); hiawatha
-// still writes to RHEL-only places
+// (also behind nginx as proxy) and lighttpd (/script/lighttpd-modules)
 if (class_exists('OsPlatform') && OsPlatform::isDebian()) {
 	$driver['web'] = array("none", "nginx", "apache", "nginxproxy", "lighttpd");
 	$driver['webcache'] = array("none", "varnish");
