@@ -22,6 +22,8 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
 ### Web server
 - Fixed: Lighttpd ended at every reload since 9.2.1, because it may not read the keys of the certificates
   again, and was started again by systemd. It is now restarted, after a test of its configuration.
+- Fixed: after a change from Apache to nginx (or another server in front of it) the new server did not start,
+  because Apache still had port 80. The old web server gives its ports back first.
 - Fixed: Lighttpd did not serve the files of Let's Encrypt validations (it does not follow the link
   `/var/run`).
 

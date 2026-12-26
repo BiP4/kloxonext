@@ -22,6 +22,26 @@ else
 		units="$(systemctl list-unit-files --type=service 2>/dev/null)"
 	fi
 
+	## KloxoNext - another web server was chosen: the old one gives its ports back first, otherwise
+	## the new one cannot start (Apache too, when it goes behind nginx, lighttpd or hiawatha)
+	svc_enabled() {
+		[ "$(systemctl is-enabled "$1" 2>/dev/null)" == "enabled" ] || [ "$(chkconfig --list "$1" 2>/dev/null|grep ':on')" != "" ]
+	}
+
+	if [ "${stype}" == "systemd" ] && [[ " ${list[*]} " == *" nginx "* ]] ; then
+		front_waits=""
+		for item in lighttpd nginx hiawatha httpd ; do
+			if svc_enabled "${item}" ; then
+				[ "${item}" != "httpd" ] && ! systemctl is-active -q "${item}" && front_waits="yes"
+			elif systemctl is-active -q "${item}" ; then
+				systemctl stop "${item}"
+			fi
+		done
+		if [ "${front_waits}" != "" ] && systemctl is-active -q httpd ; then
+			systemctl stop httpd
+		fi
+	fi
+
 	for item in ${list[*]} ; do
 		svc_ok='no'
 		## KloxoNext - only this service: the whole list for each of them took over a minute on Ubuntu
