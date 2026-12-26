@@ -150,6 +150,8 @@ if (count($out) > 0) {
 }
 
 
+$knhmaps = array();
+
 if ($general_header) {
 	$gh = explode("\n", trim($general_header, "\n"));
 
@@ -159,11 +161,11 @@ if ($general_header) {
 		if (stripos($v, 'x-powered-by') !== false) {
 			// no action
 		} else {
-			$x[] = "\tadd_header {$v};";
+			$x[] = web::nginxHeader($v, $knhmaps);
 		}
 	}
 
-	$x[] = "\tadd_header X-Supported-By \"Kloxo 0.01\";";
+	$x[] = web::nginxHeader('X-Supported-By "Kloxo 0.01"', $knhmaps);
 
 	$general_header_text = implode("\n", (array)$x);
 }
@@ -174,7 +176,7 @@ if ($https_header) {
 	$x = array();
 
 	foreach ($hh as $k => $v) {
-		$x[] = "\tadd_header {$v};";
+		$x[] = web::nginxHeader($v, $knhmaps);
 	}
 
 	$https_header_text = implode("\n", (array)$x);
@@ -195,6 +197,8 @@ if ($disabled) {
 
 // KloxoNext - also with Apache behind: nginx sends images and Node.js applications itself
 print(KnWebGuard::nginxMaps($domainname, $dirprotect));
+
+print($knhmaps ? "\n## headers of '{$domainname}'\n" . implode('', $knhmaps) : '');
 
 foreach ($certnamelist as $ip => $certname) {
 	$count = 0;
@@ -668,7 +672,7 @@ server {
 
 				if ($redirpath) {
 					if ($disabled) {
-						$redirfullpath = $disablepath;
+						$redirfullpath = $disabledocroot;
 					} else {
 						$redirfullpath = str_replace('//', '/', $webdocroot . '/' . $redirpath);
 					}
@@ -756,7 +760,7 @@ server {
 <?php
 				} else {
 					if ($disabled) {
-						$redirfullpath = $disablepath;
+						$redirfullpath = $disabledocroot;
 					} else {
 						$redirfullpath = $webdocroot;
 					}

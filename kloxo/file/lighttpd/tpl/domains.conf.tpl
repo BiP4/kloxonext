@@ -679,7 +679,11 @@ if ($redirectionremote) {
 	}
 
 <?=$static_files_expire_text;?>
-<?=KnDev::lighttpd(KnDev::webApps($domainname, $user, $disabled));?>
+<?php
+	// the applications do not go through Apache
+	$apphead = ($site_header_text === $general_header_text) ? '' : "{$general_header_text}\n\t\$HTTP[\"scheme\"] == \"https\" {\n{$https_header_text}\t}\n";
+	print(KnDev::lighttpd(KnDev::webApps($domainname, $user, $disabled), $apphead));
+?>
 
 
 }

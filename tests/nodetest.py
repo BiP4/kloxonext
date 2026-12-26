@@ -181,6 +181,8 @@ def run(tok):
     ok('it sees only its own home folder', a['home'] == [USER] and a['users'] == 2, a)
     ok('no panel, no web server configuration, no secrets, no writing', a['panel'] == 0 and a['configs'] == 0 and a['shadow'] == 'ENOENT' and a['state'] == 'ENOENT' and a['etc'] == 'EROFS', a)
     ok('it is the user of the account, never root', a['uid'] >= 500 and a['root'] != '0' and a['procs'] < 6, a)
+    h = web('/api/x').split('\r\n\r\n')[0].lower()
+    ok('its answers have the headers of the site, once', h.count('\nx-frame-options:') == 1, h)
     ok('the site still works', 'php works' in web('/hello.php'), web('/hello.php')[:200])
     ok('only the whole name of the path', '"url"' not in web('/apix'))
     ws = web('/api/ws', headers=('Upgrade: websocket', 'Connection: Upgrade', 'Sec-WebSocket-Version: 13', 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ=='))

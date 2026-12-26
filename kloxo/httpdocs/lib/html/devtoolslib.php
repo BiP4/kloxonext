@@ -384,7 +384,8 @@ class KnDev
 			. "\t\t<Location \"/error/\">\n\t\t\tProxyPass \"!\"\n\t\t</Location>\n\t</IfModule>\n" : '';
 	}
 
-	static function lighttpd($apps)
+	/** $headers: what the site does not send for all its addresses, because Apache does */
+	static function lighttpd($apps, $headers = '')
 	{
 		$out = '';
 
@@ -393,7 +394,7 @@ class KnDev
 			$out .= "\n\t\$HTTP[\"url\"] =~ \"{$re}\" {\n"
 				. "\t\tfastcgi.server = ()\n\t\tcgi.assign = ()\n"
 				. "\t\tproxy.server = ( \"\" => (( \"host\" => \"127.0.0.1\", \"port\" => {$port} )) )\n"
-				. "\t\tproxy.header = ( \"upgrade\" => \"enable\" )\n\t}\n";
+				. "\t\tproxy.header = ( \"upgrade\" => \"enable\" )\n{$headers}\t}\n";
 		}
 
 		return $out ? "\n\t# Node.js applications\n{$out}" : '';

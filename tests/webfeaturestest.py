@@ -52,6 +52,10 @@ def save(c, **kw):
     save.page = t
     return ' | '.join(urllib.parse.unquote_plus(x or '') for x in m.groups()) if m else ''
 def conf(s, d='domains'): return open('/opt/configs/%s/conf/%s/%s.conf' % (s, d, DOM), errors='replace').read()
+def nginx(name, value):
+    """nginx sends the header when what is behind it did not"""
+    n = conf('nginx'); v = re.search(r'add_header %s \$(\w+);' % re.escape(name), n)
+    return bool(v) and re.search(r'map \$upstream_http_%s \$%s \{[^}]*\t"" "%s";\n\}' % (name.lower().replace('-', '_'), v.group(1), re.escape(value)), n) is not None
 def db(f): return sql("select %s from web where nname='%s'" % (f, DOM))
 def fetch(path, host=DOM):
     s = socket.create_connection((IP, 80), 20)
@@ -111,7 +115,7 @@ try:
     ok('CSP, HSTS and the others saved', e == '', e)
     ok('  as clean lines in the database', db('general_header').split('\\n')[1:3] == ['Referrer-Policy "strict-origin"', 'Permissions-Policy "geolocation=(), camera=(self)"'], db('general_header'))
     n, a, l = conf('nginx'), conf('apache'), conf('lighttpd')
-    ok('  in nginx', all(x in n for x in ('add_header Content-Security-Policy "%s";' % CSP, 'add_header Strict-Transport-Security "%s";' % HSTS, 'expires 30d;') + (('proxy_read_timeout 600s;', 'proxy_cache_valid 200 30s;') if proxy else ('fastcgi_read_timeout 600s;',))))
+    ok('  in nginx', nginx('Content-Security-Policy', CSP) and nginx('Strict-Transport-Security', HSTS) and all(x in n for x in ('expires 30d;',) + (('proxy_read_timeout 600s;', 'proxy_cache_valid 200 30s;') if proxy else ('fastcgi_read_timeout 600s;',))))
     ok('  in apache', all(x in a for x in ('Header always set Content-Security-Policy "%s"\n' % CSP, 'timeout=600', 'plus 30 days')))
     ok('  in lighttpd', '"Permissions-Policy" => "geolocation=(), camera=(self)"' in l and 'var.timeout = "600"' in l)
     ok('  nginx -t, httpd -t', not good(), good())
@@ -150,7 +154,7 @@ try:
     setdb(general_header='X-Keep "1"\r\n' + lines[0] + '\r\nX-Frame-Options SAMEORIGIN always\r', https_header=None)
     fixweb()
     n = conf('nginx')
-    ok('only the wrong line is left out', 'add_header X-Keep "1";' in n and 'add_header X-Frame-Options "SAMEORIGIN";' in n and 'leak' not in confs() and not good(), good())
+    ok('only the wrong line is left out', nginx('X-Keep', '1') and nginx('X-Frame-Options', 'SAMEORIGIN') and 'leak' not in confs() and not good(), good())
     setdb(**NONE)
     for v in [x for x in nums if x.isascii()]:   # the column has no other digits
         setdb(time_out=v, microcache_time=v, static_files_expire=v)

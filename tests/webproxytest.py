@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-# KloxoNext - lighttpd in front of Apache (lighttpdproxy): what goes to Apache and what does not.
-# It runs with nginxproxy too, where some checks fail: older differences of the nginx templates.
+# KloxoNext - a web server in front of Apache (lighttpdproxy, nginxproxy): what goes to Apache and what does not.
 # Run inside a test container that has such a web driver (makes and deletes the account proxone):
 #   docker cp tests/webproxytest.py kn-a10:/root/ && docker exec kn-a10 python3 /root/webproxytest.py
 import html, http.cookiejar, json, os, re, socket, ssl, subprocess, time, urllib.error, urllib.parse, urllib.request
@@ -69,6 +68,7 @@ def ok(name, cond, info=''):
 
 FILES = {
     'info.php': '<?php header("Content-Type: application/json"); echo json_encode(array_intersect_key($_SERVER, array_flip(array("REMOTE_ADDR", "HTTPS", "SERVER_SOFTWARE", "REQUEST_URI", "QUERY_STRING", "HTTP_HOST", "HTTP_X_FORWARDED_PROTO", "CONTENT_LENGTH", "HTTP_AUTHORIZATION", "HTTP_PROXY"))) + array("post" => strlen(file_get_contents("php://input")), "user" => posix_getpwuid(posix_geteuid())["name"]));',
+    'frame.php': '<?php header("X-Frame-Options: DENY"); echo "frame";', 'where.php': '<?php echo empty($_SERVER["HTTPS"]) ? "http" : "https", $_SERVER["HTTP_HOST"];',
     'index.php': '<?php echo "front:" . $_SERVER["REQUEST_URI"];',
     'plain.txt': 'plain', 'pic.png': 'png', 'own.php': '<?php http_response_code(404); echo "own page";',
     'deny/x.txt': 'denied', 'deny/.htaccess': 'Require all denied\n',
@@ -136,6 +136,13 @@ try:
                 ok(t + h + ' host', r[0] == 200 and '<html' in r[2].lower() and '<?php' not in r[2], (r[0], r[2][:200]))
             r = [fetch(p, tls, 'webmail.' + DOM) for p in ('/roundcube/', '/snappymail/')]
             ok(t + '  Roundcube and SnappyMail', all(x[0] == 200 and len(x[2]) > 1000 and '<?php' not in x[2] for x in r), [(x[0], x[2][:100]) for x in r])
+        r = [fetch('/where.php', t, h)[2] for t, h in ((False, DOM), (True, DOM), (False, 'proxpark.test'), (True, 'proxpark.test'), (False, DOM))]
+        ok('a page is not given to another address by a cache', r == ['http' + DOM, 'https' + DOM, 'httpproxpark.test', 'httpsproxpark.test', 'http' + DOM], r)
+        h = fetch('/info.php', method='POST', body='a=1')[1]
+        ok('POST has the headers too', len(values(h, 'X-Frame-Options')) == 1, h)
+        if driver.startswith('nginx') and not back:
+            h = fetch('/frame.php')[1]
+            ok('a header of the site itself wins', values(h, 'X-Frame-Options') == ['DENY'], h)
         r = fetch('/', host='proxpark.test')
         ok('parked domain', r[0] == 200 and r[2] == 'front:/', r)
         r = fetch('/', host='proxred.test')
@@ -155,8 +162,8 @@ try:
     ok('suspended', api(tok, 'POST', '/accounts/%s/suspend' % USER)[0] in (200, 204))
     ok('the site is closed', wait(lambda: fetch('/plain.txt')[2] != 'plain'), fetch('/plain.txt'))
     for h in (DOM, 'proxdir.test', 'proxred.test', 'webmail.' + DOM):
-        r = [fetch(p, tls, h)[2] for tls in (False, True) for p in ('/etc/passwd', '/plain.txt')]
-        ok('  %s: no files of the server or of the site' % h, not any('root:' in x or x == 'plain' for x in r), r)
+        r = [fetch(p, tls, h)[2] for tls in (False, True) for p in ('/etc/passwd', '/nginx.conf', '/plain.txt')]
+        ok('  %s: no files of the server or of the site' % h, not any('root:' in x or 'worker_' in x or x == 'plain' for x in r), r)
 finally:
     sql("delete from addondomain where parent_clname='domain-%s'" % DOM)
     api(tok, 'DELETE', '/accounts/%s?recursive=1' % USER)

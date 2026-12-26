@@ -1646,6 +1646,27 @@ HTML);
 		return implode("\n", $out);
 	}
 
+	/**
+	 * A line of cleanHeaders() for nginx, sent only when Apache, PHP or an application did not send that header:
+	 * twice, a browser refuses some of them. $maps gets what has to be before the server blocks.
+	 */
+	static function nginxHeader($line, &$maps)
+	{
+		list($name, $value) = explode(' ', trim($line), 2);
+
+		// several of these are normal
+		if (in_array(strtolower($name), array('set-cookie', 'link', 'vary'), true)) {
+			return "\tadd_header {$name} {$value};";
+		}
+
+		// the same line has the same name in every domain: nginx keeps one variable for all of them
+		$var = 'kn_h_' . substr(md5("{$name} {$value}"), 0, 16);
+		$from = '$upstream_http_' . str_replace('-', '_', strtolower($name));
+		$maps[$var] = "map {$from} \${$var} {\n\tvolatile;\n\tdefault \"\";\n\t\"\" {$value};\n}\n";
+
+		return "\tadd_header {$name} \${$var};";
+	}
+
 	function postUpdate()
 	{
 		// We need to write because reads everything from the database.

@@ -523,7 +523,7 @@ See [CHANGELOG.md](CHANGELOG.md).
 (`tests/acmeserver.py` takes the place of Let's Encrypt). `tests/wildcardtest.py` – wildcard certificates;
 `tests/webguardtest.py` – blocked IPs and protected directories.
 `tests/webfeaturestest.py` – *Domain > Web Features* as a client, with normal and hostile values, in such a container.
-`tests/webproxytest.py` – lighttpd in front of Apache: .htaccess, https, back-end / front-end, webmail and cp hosts.
+`tests/webproxytest.py` – nginx or lighttpd in front of Apache: .htaccess, https, back-end / front-end, webmail and cp hosts.
 `tests/nodetest.py` – Node.js applications, npm and Composer as the administrator, a client and in a shell, in such
 a container.
 `tests/apimodules.php whmcs|fossbilling ...` – the billing modules against such a container (WHMCS itself is simulated).

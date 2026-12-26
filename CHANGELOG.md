@@ -42,6 +42,11 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
 - Fixed on Lighttpd: Roundcube was refused (403), the webmail of parked and redirected domains did not open without
   a chosen program, visitors could read `.htaccess` and `.htpasswd`, and a domain that leads to a
   folder of a suspended site showed the files of the server.
+- Fixed on nginx: the headers of *Web Features* (X-Frame-Options, Strict-Transport-Security ...) were missing on PHP
+  pages and on what comes from Apache; each is now sent once, and one that the site sends itself wins.
+- Fixed on nginx: for one second a PHP page made for http, or for another name of the site, was given to visitors
+  with https; a redirect of Apache led from https to http; a domain that leads to a folder of a suspended
+  site showed the configuration files of nginx.
 - Hiawatha was removed. A server that used it continues with nginx (Hiawatha in front of Apache: nginx in
   front of Apache) after the update; its service and package are removed, own files in `conf/customs` and
   `custom.*` stay in `/opt/configs/hiawatha`. The field *Microcache Insert into*, only for Hiawatha, is gone.
