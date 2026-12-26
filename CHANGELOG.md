@@ -33,6 +33,13 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
   because Apache still had port 80. The old web server gives its ports back first.
 - Fixed: Lighttpd did not serve the files of Let's Encrypt validations (it does not follow the link
   `/var/run`).
+- Fixed: Lighttpd in front of Apache (`lighttpdproxy`) never used Apache: it sent the files and ran PHP itself, so
+  `.htaccess` was ignored. The sites now go to Apache; *Domain > Web Features > front-end* still keeps a
+  site on Lighttpd. A `.htaccess` that leads to https has to look at `%{HTTP:X-Forwarded-Proto}`, not at
+  `%{HTTPS}`, as behind nginx.
+- Fixed on Lighttpd: Roundcube was refused (403), the webmail of parked and redirected domains did not open without
+  a chosen program, visitors could read `.htaccess` and `.htpasswd`, and a domain that leads to a
+  folder of a suspended site showed the files of the server.
 - Hiawatha was removed. A server that used it continues with nginx (Hiawatha in front of Apache: nginx in
   front of Apache) after the update; its service and package are removed, own files in `conf/customs` and
   `custom.*` stay in `/opt/configs/hiawatha`. The field *Microcache Insert into*, only for Hiawatha, is gone.

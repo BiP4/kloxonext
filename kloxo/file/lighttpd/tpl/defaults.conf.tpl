@@ -49,10 +49,17 @@ $portlist = array('var.port', 'var.portssl');
 
 $globalspath = "/opt/configs/lighttpd/conf/globals";
 
-if ($stats['app'] === 'webalizer') {
-	$confs = array('php-fpm_standard' => 'switch_standard', 'stats_webalizer' => 'stats');
+// KloxoNext - with Apache behind, the sites go to it (as in the template of nginx)
+if ($reverseproxy) {
+	$confs = array('proxy_standard' => 'switch_standard');
 } else {
-	$confs = array('php-fpm_standard' => 'switch_standard', 'stats_awstats' => 'stats');
+	$confs = array('php-fpm_standard' => 'switch_standard');
+}
+
+if ($stats['app'] === 'webalizer') {
+	$confs = array_merge($confs, array('stats_webalizer' => 'stats'));
+} else {
+	$confs = array_merge($confs, array('stats_awstats' => 'stats'));
 }
 
 foreach ($confs as $k => $v) {

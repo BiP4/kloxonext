@@ -304,6 +304,9 @@ builds it and points the `apache2` service at it), so the driver and templates a
 lighttpd only loads the modules its build has (`/script/lighttpd-modules`). The driver is
 switched in *Server > Switch Program*; cleanup installs and configures the new one.
 
+Behind nginx or lighttpd, Apache gets every request over http: a `.htaccess` that leads to https has to use
+`RewriteCond %{HTTP:X-Forwarded-Proto} !https` (`%{HTTPS}` is always off there). PHP sees `HTTPS` as usual.
+
 Statistics (AWStats) are served on `stats.<domain>`, protected by the domain's stats password
 on every web server. On AlmaLinux/Rocky 10, where EPEL has no package, the official release is
 installed (pinned and checksummed).
@@ -520,6 +523,7 @@ See [CHANGELOG.md](CHANGELOG.md).
 (`tests/acmeserver.py` takes the place of Let's Encrypt). `tests/wildcardtest.py` – wildcard certificates;
 `tests/webguardtest.py` – blocked IPs and protected directories.
 `tests/webfeaturestest.py` – *Domain > Web Features* as a client, with normal and hostile values, in such a container.
+`tests/webproxytest.py` – lighttpd in front of Apache: .htaccess, https, back-end / front-end, webmail and cp hosts.
 `tests/nodetest.py` – Node.js applications, npm and Composer as the administrator, a client and in a shell, in such
 a container.
 `tests/apimodules.php whmcs|fossbilling ...` – the billing modules against such a container (WHMCS itself is simulated).
