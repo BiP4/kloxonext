@@ -199,9 +199,12 @@ def ask(s, name, path, port):
 
 def wait(f, seconds=60):
     end = time.time() + seconds
-    while not f() and time.time() < end:
+    # asked once: during a reload a server that ends may still give the old answer after a new one
+    while not f():
+        if time.time() > end:
+            return False
         time.sleep(1)
-    return f()
+    return True
 
 
 def page(name):
@@ -391,7 +394,7 @@ print('- old API, token as password')
 ok('list of plans', old('admin', full, action='simplelist', resource='resourceplan')['result'] == {p['id']: p['name'] for p in plans})
 c = {'class': 'client', 'name': 'apitold'}
 o = old('admin', full, action='add', v_type='customer', v_password='Api-Test-2026', v_plan_name=one['id'], v_contactemail='a@apit.test',
-        v_send_welcome_f='off', v_domain_name='apitold.test', v_dnstemplate_name='default.dnst.dnst', **c)
+        v_send_welcome_f='off', v_domain_name='apitold.test', v_dnstemplate_name=api(full, 'GET', '/dns-templates')[1]['data'][0], **c)
 ok('add', o == {'message': '__success_add_successful_on_client_apitold', 'return': 'success'}, o)
 for sub, v in (('disable', {}), ('enable', {}), ('change_plan', {'v_resourceplan_name': two['id']}), ('password', {'v_password': 'Api-Test-2029(+)'})):
     o = old('admin', full, action='update', subaction=sub, **dict(c, **v))

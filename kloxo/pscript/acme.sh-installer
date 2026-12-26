@@ -7,6 +7,11 @@ cronfile='/var/spool/cron/root'
 acmeshfile='/usr/bin/acme.sh'
 logpath='/var/log/acme.sh'
 
+# KloxoNext - acme.sh installs itself in $HOME: a service of systemd (the update by RPM) has none
+# and it went to /.acme.sh, where the panel does not look
+export HOME=/root
+unset LE_WORKING_DIR LE_CONFIG_HOME
+
 cd /
 
 newinstall=1

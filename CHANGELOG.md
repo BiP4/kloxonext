@@ -2,7 +2,7 @@
 
 All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCommunity/kloxo).
 
-## Not released yet
+## 2026-12-26 - version 9.3.0
 
 ### Node.js and Composer
 - *Server > Node.js & Composer* installs Node.js (22 or newer, several versions) and Composer, for the
@@ -18,6 +18,8 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
   subdomains. Their sites, their mail and the panel use it by themselves, new subdomains too; it is renewed
   by itself. Works with the DNS of the panel and with Cloudflare. Command line: `sh /script/kn-wildcard`.
 - When Let's Encrypt refuses a certificate, the message has the reason that it gave.
+- Fixed: on servers installed with the RPM no Let's Encrypt certificate could be made: acme.sh was installed
+  in the wrong folder (`/.acme.sh`). The update puts it in the right one.
 
 ### API
 - `GET .../ssl` has the field `wildcard`: the wildcard certificate that the site uses, or `null`.

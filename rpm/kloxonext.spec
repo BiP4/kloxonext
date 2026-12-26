@@ -49,7 +49,8 @@ KloxoNext is a web hosting control panel based on Kloxo Next Generation, rebuilt
 current distributions: PHP 8 panel, native PHP packages for the websites, nginx / Apache,
 BIND (DNSSEC), Postfix + Dovecot (SpamAssassin / Bogofilter, OpenDKIM), Pure-FTPd,
 MariaDB, optional PostgreSQL. Dedicated IPv4 / IPv6 addresses per client, Let's Encrypt
-certificates for the websites, mail.<domain> and the panel, jailed shell for the clients.
+certificates (wildcard too) for the websites, mail.<domain> and the panel, jailed shell for
+the clients. Optional Node.js 22+ and Composer for the administrator and the clients.
 Optional antivirus (ClamAV) for the files of the accounts and the mail, with quarantine and
 alerts in the panel. REST API with tokens, and modules for WHMCS and FOSSBilling.
 
@@ -140,6 +141,28 @@ exit 0
 /script
 
 %changelog
+* Sat Dec 26 2026 KloxoNext <noreply@github.com> - 9.3.0-1
+- Security: a client could write into the configuration of the web server through Blocked IPs and
+  Protected Directories; the values are checked now
+- Security: nginx gave .htaccess and .htpasswd to the visitors where it serves the files itself;
+  Lighttpd did so too
+- Removed: Hiawatha. A server that used it continues with nginx (in front of Apache, if it was so)
+  after this update
+- SSL: wildcard certificates of Let's Encrypt (Security > Wildcard Certificates), only for the
+  domains that the administrator asks for; used by the subdomains, their mail and the panel, and
+  renewed by themselves. DNS of the panel or Cloudflare
+- Fixed: no Let's Encrypt certificate on servers installed with the RPM (acme.sh was in the
+  wrong folder)
+- Node.js 22+ and Composer (optional), for the administrator and the clients, in the panel and
+  in the shell; Node.js applications behind a domain, with limits per account
+- Fixed: Blocked IPs and Protected Directories did nothing on nginx without Apache, and little on
+  Lighttpd
+- Fixed on nginx: the headers of Web Features were missing on PHP pages; a page made for http was
+  given for one second to visitors with https; redirects of Apache led from https to http
+- Fixed: Lighttpd in front of Apache never used Apache, so .htaccess was ignored; Lighttpd ended at
+  every reload since 9.2.1; after a change of the web server the new one could not start
+- API: field wildcard of a certificate; the list of requests shows which program asked
+
 * Sat Dec 26 2026 KloxoNext <noreply@github.com> - 9.2.2-1
 - Fixed: the daily rotation of the logs ended with an error; the log folder of Lighttpd was
   writable by everybody

@@ -18,6 +18,9 @@ touch "${log}"
 chmod 600 "${log}"
 exec > >(tee -a "${log}") 2>&1
 
+# a service has no HOME; programs that keep files there (acme.sh, composer, mysql) need it
+export HOME="${HOME:-/root}"
+
 echo "=== $(date '+%F %T') KloxoNext ${mode} ($(cat ${ppath}/etc/conf/package-version 2>/dev/null))"
 
 # started from the package: dnf still holds the rpm database until its transaction ends
