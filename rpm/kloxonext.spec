@@ -140,6 +140,12 @@ exit 0
 /script
 
 %changelog
+* Sat Dec 26 2026 KloxoNext <noreply@github.com> - 9.2.1-1
+- Web server: changes of a site, a certificate, an account or its PHP settings no longer restart
+  nginx, Apache and PHP-FPM; they read the new configuration (sh /script/reload-web) and requests
+  in progress are not cut. A configuration with errors is not loaded
+- API: redirect of a domain from http to https (https_redirect)
+
 * Sat Dec 26 2026 KloxoNext <noreply@github.com> - 9.2.0-1
 - Security: a client could run commands as root through the forms of the SSL certificates and
   through the fields of Web Features. They are checked now. Update servers with clients you do

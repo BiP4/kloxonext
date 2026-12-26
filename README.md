@@ -65,7 +65,7 @@ starts the migration too), from a GitHub release (built by `.github/workflows/rp
 `v*` tag, `el9` and `el10`) or built locally with `bash rpm/build-rpm.sh`:
 
 ```bash
-dnf install https://github.com/BiP4/kloxonext/releases/download/v9.2.0/kloxonext-9.2.0-1.el9.noarch.rpm
+dnf install https://github.com/BiP4/kloxonext/releases/download/v9.2.1/kloxonext-9.2.1-1.el9.noarch.rpm
 journalctl -fu kloxonext-setup        # the migration runs once dnf has finished
 ```
 

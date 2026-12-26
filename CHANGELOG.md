@@ -2,7 +2,7 @@
 
 All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCommunity/kloxo).
 
-## Not released yet
+## 2026-12-26 - version 9.2.1
 
 ### API
 - Redirect of a domain from `http` to `https` (`https_redirect`), for domains with a valid certificate.
