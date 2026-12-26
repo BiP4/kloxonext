@@ -173,7 +173,7 @@ Authorization: Bearer kn_...
 curl -H "Authorization: Bearer $TOKEN" https://panel.example.com:7777/api/v1/ping
 ```
 ```json
-{"data":{"panel":"KloxoNext","version":"9.2.1","api":1,"account":"admin","token":"WHMCS",
+{"data":{"panel":"KloxoNext","version":"9.2.2","api":1,"account":"admin","token":"WHMCS",
  "permissions":["accounts:read","accounts:write"],"expires":null}}
 ```
 

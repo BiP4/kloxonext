@@ -18,6 +18,9 @@ cmd_modules() {
 	[ -f "${CONF}" ] || return 0
 	command -v lighttpd >/dev/null 2>&1 || return 0
 
+	# the panel's lighttpd runs as apache; at boot Ubuntu gives this folder to www-data
+	install -d -o apache -g apache -m 0755 /var/log/lighttpd
+
 	# start from the full list (a module may have been installed since)
 	sed -i 's/^#kn-missing //' "${CONF}"
 

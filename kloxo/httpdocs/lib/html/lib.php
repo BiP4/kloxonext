@@ -6769,6 +6769,11 @@ function setInitialLogrotate($nolog = null)
 
 	exec("cp -f ../file/logrotate/etc/logrotate.d/* /etc/logrotate.d");
 
+	// KloxoNext - rsyslog brings its own file for the same logs: a log listed twice is an error
+	if (file_exists('/etc/logrotate.d/rsyslog')) {
+		lxfile_rm('/etc/logrotate.d/syslog');
+	}
+
 	// MR -- sometimes this file corrupt and make high cpu usage
 	lxfile_rm("/var/lib/logrotate.status");
 }
@@ -7708,6 +7713,7 @@ function setCopyWebConfFiles($webdriver, $nolog = null)
 		if ($webdriver === 'lighttpd') {
 			// MR -- lighttpd problem if /var/log/lighttpd not apache:apache chown
 			lxfile_unix_chown("/var/log/{$webdriver}", "apache:apache");
+			@chmod("/var/log/{$webdriver}", 0755);
 		}
 
 		$addition = '';

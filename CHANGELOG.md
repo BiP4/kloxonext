@@ -2,6 +2,13 @@
 
 All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCommunity/kloxo).
 
+## 2026-12-26 - version 9.2.2
+
+### Logs
+- Fixed: the daily rotation of the logs ended with an error. The log folder of Lighttpd was writable by
+  everybody, so its logs were left out; on Ubuntu the log of PHP-FPM was listed twice, and so were the
+  system logs on servers with rsyslog.
+
 ## 2026-12-26 - version 9.2.1
 
 ### API

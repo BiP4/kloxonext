@@ -140,6 +140,10 @@ exit 0
 /script
 
 %changelog
+* Sat Dec 26 2026 KloxoNext <noreply@github.com> - 9.2.2-1
+- Fixed: the daily rotation of the logs ended with an error; the log folder of Lighttpd was
+  writable by everybody
+
 * Sat Dec 26 2026 KloxoNext <noreply@github.com> - 9.2.1-1
 - Web server: changes of a site, a certificate, an account or its PHP settings no longer restart
   nginx, Apache and PHP-FPM; they read the new configuration (sh /script/reload-web) and requests
