@@ -7713,7 +7713,7 @@ function setCopyWebConfFiles($webdriver, $nolog = null)
 		if ($webdriver === 'lighttpd') {
 			// MR -- lighttpd problem if /var/log/lighttpd not apache:apache chown
 			lxfile_unix_chown("/var/log/{$webdriver}", "apache:apache");
-			@chmod("/var/log/{$webdriver}", 0755);
+			@chmod("/var/log/{$webdriver}", 0750);
 		}
 
 		$addition = '';

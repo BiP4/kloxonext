@@ -5,12 +5,12 @@
 
 // KloxoNext - only for the user of lighttpd: logrotate leaves out a folder everybody can write in
 if (!file_exists("/var/log/lighttpd")) {
-	mkdir("/var/log/lighttpd", 0755);
+	mkdir("/var/log/lighttpd", 0750);
 }
 
 chown("/var/log/lighttpd", "apache");
 chgrp("/var/log/lighttpd", "apache");
-chmod("/var/log/lighttpd", 0755);
+chmod("/var/log/lighttpd", 0750);
 
 if (!isset($phpselected)) {
 	$phpselected = 'php';
