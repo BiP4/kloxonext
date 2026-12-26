@@ -124,12 +124,16 @@ try:
     print('- blocked addresses')
     sql("delete from dirprotect where nname like 'web-%s___%%'" % DOM); sh('sh', '/script/fixweb', '--domain=' + DOM)
     ok('the protection is removed', wait(lambda: fetch('/t.txt')[0] == 200 and fetch('/t.php')[0] == 200 and fetch('/sec/s.php')[0] == 200 and fetch('/sec/in/s.png')[0] == 200))
+    for f in ('.htaccess', 'sec/.htpasswd'): open('%s/%s' % (root, f), 'w').write('# kn-secret\n')
+    for f in ('/.htaccess', '/sec/.htpasswd', '/%2ehtaccess', '/sec//.htpasswd'):
+        ok('  %s is refused' % f, all(fetch(f, tls=t)[0] in (401, 403, 404) and 'kn-secret' not in fetch(f, tls=t)[1] for t in (False, True)), fetch(f))
+    for f in ('.htaccess', 'sec/.htpasswd'): os.unlink('%s/%s' % (root, f))
     net = IP.rsplit('.', 1)[0]
     for text, me in ((IP, True), (net + '.*', True), ('.'.join(IP.split('.')[:2]) + '.*.*', True), (IP.split('.')[0] + '.*.*.*', True), (IP + '/20', True),
                      ('198.51.100.7\n%s\n2001:db8::/32' % IP, True), ('198.51.100.7', False), ('203.0.113.*', False)):
         e = block(c, text)
         ok('%r saved' % text, e == '' and not good(), (e, good()))
-        ok('  %s' % ('refused' if me else 'let in'), wait(lambda: (fetch('/t.txt')[0] == 403) == me) and all((fetch(p, tls=t)[0] == 403) == me for p in ('/t.txt', '/t.php', '/', '/sec/s.php') for t in (False, True)), fetch('/t.php'))
+        ok('  %s' % ('refused' if me else 'let in'), wait(lambda: all((fetch(p, tls=t)[0] == 403) == me for p in ('/t.txt', '/t.php', '/', '/sec/s.php') for t in (False, True))), fetch('/t.php'))
         ok('  the others are let in', fetch('/t.txt', to='127.0.0.1')[1].endswith('open') and fetch('/t.php', to='127.0.0.1')[1].endswith('php'), fetch('/t.txt', to='127.0.0.1'))
     before = sql("select text_blockip from web where nname='%s'" % DOM)
     for v in ('1.2.3.4; }', '300.1.1.1', '1.2.3', '1.2.*', '1.2.3.4/33', '1.2.3.4/x', 'all', '::/129', '*.*.*.*', '1.2.3.4 { evil', '$remote_addr'):

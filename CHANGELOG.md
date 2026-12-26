@@ -27,6 +27,8 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
   the panel calls the API.
 
 ### Web server
+- Fixed: where nginx serves the files itself (no Apache, or *front-end* chosen), `.htaccess` and `.htpasswd`
+  could be read by the visitors.
 - Fixed: Lighttpd ended at every reload since 9.2.1, because it may not read the keys of the certificates
   again, and was started again by systemd. It is now restarted, after a test of its configuration.
 - Fixed: after a change from Apache to nginx (or another server in front of it) the new server did not start,
