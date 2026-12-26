@@ -403,7 +403,9 @@ class KnApi
 			@rename(self::LOG, self::LOG . '.1');
 		}
 
-		$entry = array('ts' => time(), 'ip' => self::ip()) + $entry;
+		// which program asked, as it names itself; never the address, it may hold a password
+		$agent = isset($_SERVER['HTTP_USER_AGENT']) ? substr(preg_replace('/[^\x20-\x7e]/', '', $_SERVER['HTTP_USER_AGENT']), 0, 160) : '';
+		$entry = array('ts' => time(), 'ip' => self::ip()) + $entry + array('agent' => $agent);
 		$old = umask(0077);
 		file_put_contents(self::LOG, json_encode($entry, JSON_INVALID_UTF8_SUBSTITUTE | JSON_UNESCAPED_SLASHES) . "\n", FILE_APPEND | LOCK_EX);
 		umask($old);

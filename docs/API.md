@@ -151,6 +151,10 @@ When no program uses the old API, turn it off in *Security > API Access > Settin
 Differences from the older versions: only tokens are accepted, auxiliary logins do not work,
 `getproperty` no longer returns passwords, and ten wrong tokens block the address for ten minutes.
 
+The list in *Security > API Access > Activity* shows refused requests too, with the address and the
+program they came from. The panel itself never calls the API: a line `webcommand.php`, *empty request*,
+is somebody (a browser, a monitor, a scanner) that only opened the address, and nothing was done.
+
 ```bash
 curl https://panel.example.com:7777/webcommand.php \
   -d login-class=client -d login-name=admin -d login-password=kn_... -d output-type=json \

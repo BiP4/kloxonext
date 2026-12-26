@@ -39,6 +39,11 @@ function webcommand_login(&$opt)
 		webcommand_refuse($opt, "__error_old_api_is_disabled");
 	}
 
+	// no account and no command: somebody only opened /webcommand.php or /api/ (a browser, a scanner)
+	if (!isset($opt['login-name']) && !isset($opt['login-password']) && !isset($opt['action'])) {
+		webcommand_refuse($opt, "__error_use_an_api_token_as_password", 'empty request: the address was only opened, without an account or a command');
+	}
+
 	foreach (array('login-class', 'login-name', 'login-password') as $k) {
 		if (!isset($opt[$k]) || !is_string($opt[$k])) {
 			$opt[$k] = '';

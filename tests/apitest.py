@@ -417,6 +417,10 @@ ok('refused through every address of the old API', all(use in http('POST', URL +
    'login-password': PASS, 'output-type': 'json', 'action': 'simplelist', 'resource': 'client'}).encode())[1]
    for p in ('/webcommand.php', '/bin/webcommand.php', '/lbin/webcommand.php', '/api/index.php') for c in ('client', 'auxiliary')))
 ok('password mode cannot be set', 'password' not in cli('legacy', 'password') and json.load(open(settings))['legacy'] == 'token')
+for u in ('/webcommand.php', '/api/'):
+    http('GET', URL + u, None, {'User-Agent': 'opened-only'})
+    l = json.loads(open('/usr/local/lxlabs/kloxo/log/api.log').read().splitlines()[-1])
+    ok('%s only opened: the log says so, and by what' % u, l['agent'] == 'opened-only' and l['error'].startswith('empty request'), l)
 ok('unknown class', old('admin', full, action='add', **{'class': 'domain', 'name': 'x.test', 'parent-class': 'Exception', 'parent-name': 'x'})['message'] == '__error_unknown_class')
 cli('legacy', 'off')
 ok('refused when off', old('admin', full, action='simplelist', resource='client')['message'] == '__error_old_api_is_disabled')

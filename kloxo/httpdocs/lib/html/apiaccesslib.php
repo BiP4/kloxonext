@@ -223,7 +223,7 @@ class apiaccess extends lxclass
 		$rows = KnApi::lastLog($account->isAdmin() ? null : $account->nname);
 		$names = array_column(KnApi::tokens($account->isAdmin() ? null : $account->nname), 'name', 'id');
 ?>
-	<p>The last <?= count($rows) ?> requests to the API, the newest first. Passwords and tokens are never written here.</p>
+	<p>The last <?= count($rows) ?> requests to the API, the newest first. Passwords and tokens are never written here. The panel itself does not use the API: every line comes from a program or a browser that opened its address.</p>
 	<div class="kn-av-tablebox"><table>
 		<thead><tr><th scope="col">Date</th><th scope="col">Address</th><th scope="col">Token</th><th scope="col">Request</th><th scope="col">Answer</th></tr></thead>
 		<tbody>
@@ -232,7 +232,7 @@ class apiaccess extends lxclass
 			<td><?= KnClam::date($r['ts']) ?></td>
 			<td><?= $h($r['ip']) ?></td>
 			<td><?= ($r['token'] === '') ? '-' : $h(isset($names[$r['token']]) ? $names[$r['token']] : $r['token']) ?><small><?= $h($r['owner']) ?></small></td>
-			<td><code><?= $h($r['do']) ?></code></td>
+			<td><code><?= $h($r['do']) ?></code><small><?= $h(isset($r['agent']) ? $r['agent'] : '') ?></small></td>
 			<td><span class="kn-av-badge <?= $ok ? 'good' : 'bad' ?>"><?= $h($r['status']) ?></span><small><?= $h($r['error']) ?></small></td>
 		</tr>
 		<?php } ?>
