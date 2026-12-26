@@ -13,6 +13,8 @@ All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCom
   downloads and requests in progress are not cut and no site is down meanwhile. A configuration with
   errors is not loaded, the services go on with the old one. The daily rotation of the logs does the
   same. Only another web server, web cache, PHP type or PHP branch still needs a restart.
+- Fixed: with nginx in front of Apache, on a server without sites and on slaves, Apache stayed down
+  after an update (it wanted port 80, which nginx has), until the first change of a site.
 
 ## 2026-12-26 - version 9.2.0
 

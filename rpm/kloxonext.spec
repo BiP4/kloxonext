@@ -144,6 +144,7 @@ exit 0
 - Web server: changes of a site, a certificate, an account or its PHP settings no longer restart
   nginx, Apache and PHP-FPM; they read the new configuration (sh /script/reload-web) and requests
   in progress are not cut. A configuration with errors is not loaded
+- Fixed: behind nginx, on a server without sites and on slaves, Apache stayed down after an update
 - API: redirect of a domain from http to https (https_redirect)
 
 * Sat Dec 26 2026 KloxoNext <noreply@github.com> - 9.2.0-1

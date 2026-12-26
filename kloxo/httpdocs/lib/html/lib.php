@@ -4317,6 +4317,11 @@ function slave_save_db($file, $list)
 	lxfile_mkdir("../etc/slavedb");
 	lfile_put_serialize("../etc/slavedb/$file", $rmt);
 
+	// KloxoNext - another web server or web cache: other addresses for Apache
+	if ($file === 'driver') {
+		setApacheListen();
+	}
+
 //	rl_exec_get('localhost', $login->syncserver, 'lxfile_mkdir', array('../etc/slavedb'));
 //	rl_exec_get('localhost', $login->syncserver, 'lfile_put_serialize', array("../etc/slavedb/{$file}", $rmt));
 }
@@ -7617,6 +7622,48 @@ function setCopyWebCacheConfFiles($webcachedriver, $nolog = null)
 }
 
 
+/**
+ * KloxoNext - the addresses of Apache in conf/defaults/init.conf: behind nginx it is not port 80.
+ * The template writes them too, but only when the server has domains in its own database. A slave
+ * has none: after an update its Apache stayed down, with the port 80 of the package.
+ */
+function setApacheListen()
+{
+	$dir = '/opt/configs/apache/conf';
+	$init = "{$dir}/defaults/init.conf";
+	$old = (string)@file_get_contents($init);
+
+	if (($old === '') || !file_exists('../etc/slavedb/driver')) {
+		return;
+	}
+
+	$cache = (string)slave_get_driver('webcache');
+
+	if (isWebProxy()) {
+		$listen = array('port' => '30080', 'portssl' => '30443', 'ip' => '127.0.0.1');
+	} elseif (($cache !== '') && ($cache !== 'none')) {
+		$listen = array('port' => '8080', 'portssl' => '8443', 'ip' => '*');
+	} else {
+		$listen = array('port' => '80', 'portssl' => '443', 'ip' => '*');
+	}
+
+	$new = $old;
+	$portnip = '';
+
+	foreach ($listen as $k => $v) {
+		$new = preg_replace('/^(\s*Define (?:global::)?' . $k . ') [0-9*][0-9.]*(?=\r?$)/m', '${1} ' . $v, $new);
+		$portnip .= "Define {$k} {$v}\n";
+	}
+
+	$changed = ($new !== $old) || ((string)@file_get_contents("{$dir}/globals/portnip.conf") !== $portnip);
+
+	if ($changed) {
+		file_put_contents($init, $new);
+		file_put_contents("{$dir}/globals/portnip.conf", $portnip);
+		createRestartFile('restart-web');
+	}
+}
+
 function setCopyWebConfFiles($webdriver, $nolog = null)
 {
 	if ($webdriver === 'none') {
@@ -7634,7 +7681,20 @@ function setCopyWebConfFiles($webdriver, $nolog = null)
 	log_cleanup("Copy all contents from {$pathsrc}", $nolog);
 
 	log_cleanup("- Copy to {$pathdrv}", $nolog);
+
+	// KloxoNext - the one of the package is only for a first installation
+	$init = "{$pathdrv}/conf/defaults/init.conf";
+	$made = ($webdriver === 'apache') ? (string)@file_get_contents($init) : '';
+
 	exec("'cp' -rf {$pathsrc} /opt/configs");
+
+	if ($made !== '') {
+		file_put_contents($init, $made);
+	}
+
+	if ($webdriver === 'apache') {
+		setApacheListen();
+	}
 
 	if ($webdriver !== 'hiawatha') {
 		$dirs = array($pathconf, $pathconfd);
