@@ -83,8 +83,11 @@ good() {
 			done
 			"${exe}" "${out[@]}" -t
 			;;
+		lighttpd)
+			/bin/bash /usr/local/lxlabs/kloxo/pscript/lighttpd-modules modules
+			lighttpd -tt -f /etc/lighttpd/lighttpd.conf
+			;;
 		*)
-			# lighttpd: its ExecReload tests by itself
 			true
 			;;
 	esac >/dev/null 2>&1
@@ -132,6 +135,13 @@ reload_one() {
 
 	[[ "${svc}" == php* ]] && fpm_state "${pid}" > "${state}/${svc}"
 	old="$(pgrep -P "${pid}"|tr '\n' ' ')"
+
+	# at a reload it reads the keys of the certificates as apache, which may not, and ends
+	if [ "${svc}" == "lighttpd" ] ; then
+		echo "- ${svc}: restart"
+		systemctl restart "${svc}"
+		return
+	fi
 
 	if ! systemctl reload "${svc}" ; then
 		if [ "$(systemctl show -p CanReload --value "${svc}")" == "yes" ] ; then

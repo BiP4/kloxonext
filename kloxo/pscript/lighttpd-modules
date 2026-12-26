@@ -44,10 +44,9 @@ cmd_setup() {
 	ExecStartPre=
 	ExecStartPre=+/bin/bash /usr/local/lxlabs/kloxo/pscript/lighttpd-modules modules
 	ExecStartPre=/usr/sbin/lighttpd -tt -f /etc/lighttpd/lighttpd.conf
+	# no reload: it reads its files again as apache, which may not read the keys of the
+	# certificates, and ends; /script/reload-web tests the configuration and restarts it
 	ExecReload=
-	ExecReload=+/bin/bash /usr/local/lxlabs/kloxo/pscript/lighttpd-modules modules
-	ExecReload=/usr/sbin/lighttpd -tt -f /etc/lighttpd/lighttpd.conf
-	ExecReload=/bin/kill -USR1 $MAINPID
 	EOF
 	chmod 644 /etc/systemd/system/lighttpd.service.d/kloxonext-modules.conf
 	systemctl daemon-reload
