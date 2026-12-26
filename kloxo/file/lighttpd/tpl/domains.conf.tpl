@@ -721,6 +721,7 @@ if ($redirectionremote) {
 	}
 
 <?=$static_files_expire_text;?>
+<?=KnDev::lighttpd(KnDev::webApps($domainname, $user, $disabled));?>
 
 
 }

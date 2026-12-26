@@ -240,3 +240,9 @@ UPDATE `pgsqluser` SET `account` = 'off' WHERE `account` IS NULL;
 
 -- KloxoNext - the PHP version of an account, for the domains added to it
 ALTER TABLE `client` ADD COLUMN IF NOT EXISTS `php_selected` VARCHAR(255) NULL DEFAULT NULL;
+
+-- KloxoNext - the Node.js applications an account may have (plans: fixResourcePlan())
+ALTER TABLE `client` ADD COLUMN IF NOT EXISTS `priv_q_nodeapp_num` VARCHAR(255) NULL DEFAULT NULL;
+ALTER TABLE `client` ADD COLUMN IF NOT EXISTS `used_q_nodeapp_num` VARCHAR(255) NULL DEFAULT NULL;
+UPDATE `client` SET `priv_q_nodeapp_num` = IF(`nname` = 'admin', 'Unlimited', '5') WHERE `priv_q_nodeapp_num` IS NULL;
+UPDATE `client` SET `used_q_nodeapp_num` = '0' WHERE `used_q_nodeapp_num` IS NULL;

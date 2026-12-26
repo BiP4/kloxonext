@@ -3968,6 +3968,14 @@ function fixResourcePlan()
 				continue;
 			}
 
+			// KloxoNext - Node.js applications: a few, until changed (each one keeps memory)
+			if (($k === 'nodeapp_num') && !isset($l->priv->nodeapp_num)) {
+				$l->priv->nodeapp_num = '5';
+				$write = true;
+
+				continue;
+			}
+
 			if (!isset($l->priv->$k)) {
 				if (cse($k, "_flag")) {
 					if (is_default_quota_flag_on($k)) {
@@ -6605,6 +6613,12 @@ function setInstallMailserver($nolog = null)
 	if (is_file("/usr/local/lxlabs/kloxo/etc/conf/clamav.enabled")) {
 		log_cleanup("- Antivirus (sh /script/kn-clamav apply)", $nolog);
 		exec("sh /script/kn-clamav apply >/dev/null 2>&1");
+	}
+
+	// Node.js and Composer installed from Admin > Server > Node.js & Composer: the same
+	if (is_dir('/opt/kloxo-dev')) {
+		log_cleanup("- Node.js and Composer (sh /script/kn-dev apply)", $nolog);
+		exec("sh /script/kn-dev apply >/dev/null 2>&1");
 	}
 }
 

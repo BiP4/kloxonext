@@ -34,6 +34,8 @@ Options (passed through to `kloxo/install/setup.sh`):
 | `--no-firewall`           | do not open the ports / switch on the firewall                 |
 | `--with-postgresql`       | also install PostgreSQL (otherwise from the panel, see *Databases*) |
 | `--with-clamav`           | also install the antivirus, needs 2 GB of RAM (otherwise from the panel, see *Antivirus*) |
+| `--with-nodejs[=24]`      | also install Node.js, 22 or newer (otherwise from the panel, see *Node.js and Composer*) |
+| `--with-composer`         | also install Composer (otherwise from the panel)               |
 
 The panel listens on `https://<server>:7777` and `http://<server>:7778`.
 
@@ -112,6 +114,45 @@ so every Kloxo driver, template and script keeps its historical paths.
 | `sh /script/phpm-remover php81m --purge`  | remove a branch                                 |
 | `sh /script/php-branch-installer 85`      | choose (pin) the default *php* branch           |
 | `sh /script/phpm-updater`                 | update all PHP packages and refresh the layouts |
+
+## Node.js and Composer
+
+Neither is installed by default: *Server > Node.js & Composer* (admin) installs, updates and removes
+them, or `sh /script/kn-dev node-install 24` and `sh /script/kn-dev composer-install`. Any Node.js
+version from 22 on, several at the same time; the downloads come from nodejs.org and getcomposer.org
+and their checksums are verified. New releases are installed weekly unless switched off on that page.
+
+**Clients** (the administrator too, for its own account) find in their menu:
+
+* *Node.js Applications* - programs that keep running: a folder of the account, its start file or
+  `npm start`, the Node.js version, a domain with an optional path (`example.com/api`), environment
+  variables, start / stop / restart and the log. The web server passes the requests on, WebSocket
+  included. The application must listen on the port of the variable `PORT`.
+* *Composer* - `composer` and `npm` commands in a folder of the account, without a shell, with the
+  PHP version of the site.
+
+**With shell access** `node`, `npm`, `npx`, `composer` and `nodeapp` work in SSH, jailed or not:
+
+```bash
+cd ~/apps/shop && npm ci
+nodeapp create shop --domain=example.com --path=/ --start="npm start" --node=24 --env NODE_ENV=production
+nodeapp list            # also: start, stop, restart, logs -f, set, delete
+composer install        # KN_PHP=84 composer ... for another PHP version
+```
+
+`.nvmrc` (or `KN_NODE=22`) chooses the Node.js version of a folder. `touch tmp/restart.txt` restarts
+an application. `npm install -g` installs into the home folder of the account.
+
+* **Isolation.** Applications, and commands started from the panel, run as the user of the account,
+  see only its home folder and read-only system programs, and have memory and CPU limits. Their ports
+  answer only to the web server; another account can neither open nor take them.
+* **Limits.** The number of applications is a limit of the plan and of the account (5 unless changed);
+  memory and CPU are set by the administrator, who can also switch it all off for the clients.
+* A suspended account has its applications stopped; a deleted one leaves nothing behind.
+* MariaDB from an application: host `127.0.0.1`, not the socket.
+* The files of an application are in the backup of the account when they are below its home; its
+  settings (domain, variables) are not. Hiawatha cannot pass requests to applications: use nginx,
+  Apache or Lighttpd.
 
 ## Third-party applications
 
@@ -466,6 +507,8 @@ See [CHANGELOG.md](CHANGELOG.md).
 `tests/apitest.py <admin password>` – REST API, old API, tokens, PHP versions and certificates in such a container
 (`tests/acmeserver.py` takes the place of Let's Encrypt).
 `tests/webfeaturestest.py` – *Domain > Web Features* as a client, with normal and hostile values, in such a container.
+`tests/nodetest.py` – Node.js applications, npm and Composer as the administrator, a client and in a shell, in such
+a container.
 `tests/apimodules.php whmcs|fossbilling ...` – the billing modules against such a container (WHMCS itself is simulated).
 
 Example (smoke test in a fresh container):

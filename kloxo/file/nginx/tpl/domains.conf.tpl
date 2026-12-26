@@ -3,6 +3,10 @@
 // KloxoNext - the client's dedicated IPv4 / IPv6 (kn_domain_dedicated), if any
 $knded = isset($knded) ? $knded : null;
 
+// KloxoNext - the Node.js applications of the domain; one on "/" takes the place of the site
+$knapps = KnDev::webApps($domainname, $user, $disabled);
+$knsite = !isset($knapps['/']);
+
 //exec("rpm -qa|grep nginx|grep pagespeed", $out, $ret);
 
 $nginx_pagespeed_ready = false;
@@ -601,7 +605,11 @@ server {
 <?php
 		}
 
-		if ((!$reverseproxy) && (file_exists("{$globalspath}/{$domainname}.conf"))) {
+		print(KnDev::nginx($knapps, $timeout));
+
+		if (!$knsite) {
+			// no PHP, no files of the site
+		} elseif ((!$reverseproxy) && (file_exists("{$globalspath}/{$domainname}.conf"))) {
 			if ($enablephp) {
 ?>
 
@@ -695,7 +703,7 @@ server {
 		}
 ?>
 
-<?=$static_files_expire_text;?>
+<?=$knsite ? $static_files_expire_text : '';?>
 
 }
 

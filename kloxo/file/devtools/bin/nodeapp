@@ -1,0 +1,114 @@
+#!/usr/bin/python3
+"""KloxoNext - the Node.js applications of the account, from the shell
+
+  nodeapp list
+  nodeapp start|stop|restart <name>
+  nodeapp logs <name> [-f]
+  nodeapp create <name> --dir=<folder> [--start=app.js|"npm start"|"npm run <script>"] [--node=24]
+                 [--domain=<domain>] [--path=/api] [--mode=production|development] [--env KEY=VALUE]...
+  nodeapp set <name> <the same options>        --unset KEY removes a variable
+  nodeapp delete <name>                        the files are kept
+
+The application must listen on the port given in the variable PORT.
+"""
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+
+STATES = {'running': 'running', 'silent': 'running, but not listening on its port (process.env.PORT)', 'starting': 'starting',
+          'crashing': 'stops right after its start', 'failed': 'failed', 'stopped': 'stopped', 'suspended': 'suspended'}
+
+
+def ask(req):
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(120)
+    try:
+        s.connect('/run/kloxo-dev/control.sock')
+        s.sendall(json.dumps(req).encode() + b'\n')
+        data = b''
+        while not data.endswith(b'\n'):
+            x = s.recv(65536)
+            if not x:
+                break
+            data += x
+        res = json.loads(data.decode())
+    except (OSError, ValueError) as e:
+        sys.exit('nodeapp: no answer from the server (%s)' % e)
+    if 'error' in res:
+        sys.exit('nodeapp: ' + res['error'])
+    return res
+
+
+def show(a):
+    where = a['domain'] + a['path'] if a['domain'] else 'no domain'
+    mem = ', %d MB' % (a.get('memory', 0) // 1048576) if a.get('memory') else ''
+    print('%-20s %s%s' % (a['name'], STATES.get(a.get('state'), '?'), mem))
+    print('%-20s %s, port %d, Node.js %d, ~/%s, %s' % ('', where, a['port'], a['node'], a['dir'], a['start']))
+
+
+def options(args):
+    req = {'env': {}, 'unset': []}
+    i = 0
+    while i < len(args):
+        m = re.fullmatch(r'--(dir|start|node|domain|path|mode|env|unset)(?:=(.*))?', args[i], re.S)
+        if not m:
+            sys.exit('nodeapp: unknown option ' + args[i])
+        k, v = m.groups()
+        if v is None:
+            i += 1
+            if i >= len(args):
+                sys.exit('nodeapp: --%s needs a value' % k)
+            v = args[i]
+        if k == 'env':
+            name, eq, val = v.partition('=')
+            if not eq:
+                sys.exit('nodeapp: --env KEY=VALUE')
+            req['env'][name] = val
+        elif k == 'unset':
+            req['unset'].append(v)
+        elif k == 'dir':
+            req[k] = os.path.abspath(os.path.expanduser(v))
+        else:
+            req[k] = v
+        i += 1
+    return req
+
+
+def main(args):
+    do = args[0] if args else 'list'
+    if do == 'list' and len(args) < 2:
+        apps = ask({'do': 'list'})['apps']
+        for a in apps:
+            show(a)
+        if not apps:
+            print('No Node.js application yet: nodeapp create <name> --dir=<folder>')
+        return
+    if do not in ('start', 'stop', 'restart', 'logs', 'create', 'set', 'delete') or len(args) < 2 or args[1].startswith('-'):
+        sys.exit(__doc__.strip())
+    name = args[1]
+    if do == 'logs':
+        if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', name):
+            sys.exit('nodeapp: invalid name')
+        f = os.path.expanduser('~/logs/nodeapp-%s.log' % name)
+        if not os.path.exists(f):
+            sys.exit('nodeapp: no log of %s yet' % name)
+        sys.exit(subprocess.call(['tail', '-n', '100'] + (['-F'] if '-f' in args[2:] else []) + [f]))
+    req = options(args[2:]) if do in ('create', 'set') else {}
+    if do == 'create' and 'dir' not in req:
+        req['dir'] = os.getcwd()
+    res = ask({**req, 'do': do, 'name': name})
+    if do == 'delete':
+        print('%s deleted; its files are still in ~/%s' % (name, res['app']['dir']))
+    else:
+        show(res['app'])
+        if res['app'].get('state') in ('silent', 'crashing', 'failed'):
+            print('See: nodeapp logs ' + name)
+
+
+try:
+    main(sys.argv[1:])
+except KeyboardInterrupt:
+    sys.exit(130)

@@ -389,6 +389,7 @@ class pserver extends pservercore {
 	//	$alist[] = "a=show&o=jailed";
 
 		$alist['__title_webmailanddb'] = $login->getKeywordUc('webmailanddb');
+		$alist[] = "a=show&o=devtools";
 		$alist[] = "o=servermail&a=updateform&sa=update";
 		$alist[] = 'a=list&c=mailqueue';
 		$alist[] = 'a=list&c=clientmail';

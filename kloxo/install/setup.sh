@@ -36,6 +36,9 @@ case "${BASH_VERSION:-}" in "") exec /bin/bash "$0" "$@" ;; esac
 #                         Server, or 'sh /script/pgsql-setup install' later)
 #   --with-clamav         also install the antivirus, ClamAV (needs 2 GB of RAM; otherwise:
 #                         Admin > Security > Antivirus, or 'sh /script/kn-clamav install')
+#   --with-nodejs[=24]    also install Node.js, 22 or newer (default: 24; otherwise: Admin >
+#                         Server > Node.js & Composer, or 'sh /script/kn-dev node-install 24')
+#   --with-composer       also install Composer ('sh /script/kn-dev composer-install')
 #
 
 ppath="/usr/local/lxlabs/kloxo"
@@ -66,6 +69,8 @@ OPT_PHP_ADD=""
 OPT_PHP_DEFAULT=""
 OPT_PGSQL=""
 OPT_CLAMAV=""
+OPT_NODEJS=""
+OPT_COMPOSER=""
 
 if [[ -f "${ppath}/etc/conf/slave-db.db" ]] ; then
 	APP_TYPE='slave'
@@ -85,6 +90,9 @@ for arg in "$@" ; do
 		--php-default=*)    OPT_PHP_DEFAULT="${arg#*=}" ;;
 		--with-postgresql)  OPT_PGSQL=1 ;;
 		--with-clamav)      OPT_CLAMAV=1 ;;
+		--with-nodejs)      OPT_NODEJS=24 ;;
+		--with-nodejs=*)    OPT_NODEJS="${arg#*=}" ;;
+		--with-composer)    OPT_COMPOSER=1 ;;
 	esac
 done
 
@@ -327,6 +335,16 @@ fi
 if [[ -n "${OPT_CLAMAV}" ]] ; then
 	step "Install the antivirus (--with-clamav)"
 	sh /script/kn-clamav install || echo "- Antivirus not installed: Admin > Security > Antivirus"
+fi
+
+if [[ -n "${OPT_NODEJS}" ]] ; then
+	step "Install Node.js ${OPT_NODEJS} (--with-nodejs)"
+	sh /script/kn-dev node-install "${OPT_NODEJS}" || echo "- Node.js not installed: Admin > Server > Node.js & Composer"
+fi
+
+if [[ -n "${OPT_COMPOSER}" ]] ; then
+	step "Install Composer (--with-composer)"
+	sh /script/kn-dev composer-install || echo "- Composer not installed: Admin > Server > Node.js & Composer"
 fi
 
 if [[ -n "${OPT_FIREWALL}" ]] ; then

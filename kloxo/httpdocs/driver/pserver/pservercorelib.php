@@ -149,6 +149,7 @@ class pservercore extends Lxclient
 	static $__desc_dnscustom_o = array('', '', '', '');
 	static $__desc_serverpgsql_o = array('', '', '', '');
 	static $__desc_clamav_o = array('', '', '', '');
+	static $__desc_devtools_o = array('', '', '', '');
 	static $__desc_servermail_o = array('d', '', '', '');
 	static $__desc_serverspam_o = array('', '', '', '');
 	static $__desc_llog_o = array('d', '', '', '');

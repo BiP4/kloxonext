@@ -12,7 +12,7 @@
 #        bash kloxonext-install.sh --repo=https://github.com/BiP4/kloxonext.git [--branch=main]
 #
 #    Every other option is passed to kloxo/install/setup.sh:
-#        --php="84 85"  --admin-password=...  --install-type=slave  --yes  --with-postgresql  --with-clamav
+#        --php="84 85"  --admin-password=...  --install-type=slave  --yes  --with-postgresql  --with-clamav  --with-nodejs  --with-composer
 #
 
 set -o pipefail

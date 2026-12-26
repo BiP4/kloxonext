@@ -1,0 +1,96 @@
+#!/bin/bash
+[ -z "$BASH_VERSION" ] && exec /bin/bash "$0" "$@"
+#
+#    KloxoNext - Node.js and Composer for the administrator and the clients
+#    (Admin > Server > Node.js & Composer; Client > Node.js Applications, Composer)
+#
+#      kn-dev status                         JSON for the panel
+#      kn-dev node-install <22|24|...>       install a Node.js version, or its newest release
+#      kn-dev node-default <version>         the version used when a client chose none
+#      kn-dev node-remove <version>          only when no application uses it
+#      kn-dev composer-install | composer-remove
+#      kn-dev update                         newest releases of what is installed
+#      kn-dev install-bg <command> ...       one of these in the background, log: kn-dev log
+#      kn-dev set KEY=VALUE ...              CLIENTS AUTO_UPDATE MEM_MB CPU TOTAL_PCT TASK_MEM_MB
+#      kn-dev apps [user]                    the applications, JSON
+#      kn-dev app-do <user> <name> start|stop|restart
+#      kn-dev apply                          write commands and services again (update of the panel)
+#
+#    In the shells of the clients: node, npm, npx, composer, nodeapp.
+
+KP="${KLOXO_PATH:-/usr/local/lxlabs/kloxo}"
+LOCK="${KP}/etc/conf/devtools.installing"
+LOG="${KP}/log/devtools-install.log"
+
+die() { echo "ERROR=$*" ; exit 1 ; }
+
+installing() {
+	local pid
+	[[ -f "${LOCK}" ]] || return 1
+	pid="$(cat "${LOCK}" 2>/dev/null)"
+	[[ -n "${pid}" ]] && kill -0 "${pid}" 2>/dev/null && return 0
+	rm -f "${LOCK}"
+	return 1
+}
+
+prog() { /usr/bin/python3 "${KP}/bin/dev/kn_dev.py" "$@" ; }
+
+# what Node.js, composer, npm and the protection of the ports use
+needs() {
+	local p want=()
+	for p in git unzip nft:nftables tar ; do
+		command -v "${p%%:*}" >/dev/null 2>&1 || want+=("${p##*:}")
+	done
+	. /script/os.inc
+	# Node.js 25 and newer are linked with it
+	ldconfig -p | grep -q 'libatomic\.so\.1' || want+=("$(os_is_el && echo libatomic || echo libatomic1)")
+	[[ ${#want[@]} -gt 0 ]] || return 0
+	pkg_install "${want[@]}" >/dev/null 2>&1
+}
+
+case "$1" in
+	install-bg)
+		shift
+		[[ "$1" =~ ^(node-install|composer-install|update)$ ]] || die "unknown command"
+		installing && die "an installation is running already"
+		mkdir -p "${KP}/log"
+		: > "${LOG}"
+		setsid bash /script/kn-dev "$@" >> "${LOG}" 2>&1 < /dev/null &
+		echo "$!" > "${LOCK}"
+		;;
+	installing)
+		installing && echo yes || echo no
+		;;
+	log)
+		tail -n 40 "${LOG}" 2>/dev/null
+		;;
+	node-install)
+		needs
+		prog "$@"
+		;;
+	composer-install)
+		needs
+		prog "$@" || exit 1
+		# the PHP version of every site, for composer in its folder (a slave gets them from the master)
+		[[ -f "${KP}/etc/conf/slave-db.db" ]] || bash /script/kn-dev panel sites
+		;;
+	panel)
+		shift
+		. /script/directory
+		exec lxphp.exe ../bin/dev/kn_dev.php "$@"
+		;;
+	apply|suspend|forget|site|sites|apps|ports)
+		# nothing was ever installed here
+		[[ -d /opt/kloxo-dev ]] || { [[ "$1" == apps ]] && echo '{"apps": []}' ; exit 0 ; }
+		prog "$@"
+		;;
+	''|help)
+		sed -n '4,24s/^#    //p' "$0"
+		;;
+	control)
+		die "unknown command"
+		;;
+	*)
+		prog "$@"
+		;;
+esac

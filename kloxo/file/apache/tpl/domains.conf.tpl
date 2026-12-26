@@ -1224,6 +1224,11 @@ foreach ($certnamelist as $ip => $certname) {
 <?php
 			}
 
+			// KloxoNext - the Node.js applications of the domain (behind nginx they never get here)
+			if (!$reverseproxy) {
+				print(KnDev::apache(KnDev::webApps($domainname, $user, $disabled), $timeout));
+			}
+
 			if (!$enablephp) {
 ?>
 	<FilesMatch \.php$>

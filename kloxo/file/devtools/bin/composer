@@ -1,0 +1,44 @@
+#!/bin/bash
+#
+#    KloxoNext - composer of the shells (/usr/local/bin), with the PHP version of the site the
+#    current folder belongs to; KN_PHP=php84m (or 8.4) composer ... for another one.
+#
+base=/opt/kloxo-dev
+phar="${KN_COMPOSER:-${base}/composer/composer.phar}"
+[[ -f "${phar}" ]] || { echo "Composer is not installed on this server." >&2 ; exit 127 ; }
+
+php="${KN_PHP}"
+[[ "${php}" =~ ^([0-9])\.([0-9]+)$ ]] && php="php${BASH_REMATCH[1]}${BASH_REMATCH[2]}m"
+
+if [[ -z "${php}" ]] ; then
+	here="$(pwd -P 2>/dev/null)/"
+	best=0
+
+	# the PHP version of every site of the account, written by the panel
+	while IFS=$'\t' read -r dir ver ; do
+		if [[ -n "${dir}" && "${here}" == "${dir}/"* && "${#dir}" -gt "${best}" ]] ; then
+			best="${#dir}"
+			php="${ver}"
+		elif [[ -z "${php}" && "${here}" != "${HOME}/" && "${dir}/" == "${here}"* ]] ; then
+			# the site is a folder of the project (Laravel, Symfony: public)
+			php="${ver}"
+		fi
+	done 2>/dev/null < "${base}/accounts/$(id -un)/sites"
+fi
+
+if [[ -z "${php}" || "${php}" == php ]] ; then
+	read -r php 2>/dev/null < "${base}/php-default"
+fi
+
+if [[ "${php}" =~ ^php[0-9]+m$ && -x "/opt/${php}/usr/bin/php" && -f "/opt/${php}/custom/php.ini" ]] ; then
+	export PHPRC="/opt/${php}/custom/php.ini" PHP_INI_SCAN_DIR="/opt/${php}/etc/php.d" PATH="/opt/${php}/usr/bin:${PATH}"
+	prog="/opt/${php}/usr/bin/php"
+elif [[ -n "${KN_PHP}" && "${KN_PHP}" != php ]] ; then
+	echo "PHP ${KN_PHP} is not installed on this server." >&2
+	exit 127
+else
+	prog="$(command -v php)" || { echo "PHP is not installed on this server." >&2 ; exit 127 ; }
+fi
+
+# the php.ini of the sites forbids proc_open and others, which composer needs for git, unzip and scripts
+exec "${prog}" -d disable_functions= -d open_basedir= "${phar}" "$@"

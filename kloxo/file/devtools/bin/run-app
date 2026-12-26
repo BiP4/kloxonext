@@ -1,0 +1,20 @@
+#!/bin/bash
+#
+#    KloxoNext - the process of a Node.js application (kloxo-app-<user>.<name>.service), as its user
+#
+log="${HOME}/logs/nodeapp-${KN_APP}.log"
+mkdir -p "${HOME}/logs"
+[[ -f "${log}" && "$(stat -c %s "${log}")" -gt 5242880 ]] && mv -f "${log}" "${log}.1"
+exec >> "${log}" 2>&1 < /dev/null
+echo "=== $(date '+%F %T') start: ${KN_APP_START} (Node.js ${KN_NODE}, port ${PORT})"
+
+export PATH="/opt/kloxo-dev/node/${KN_NODE}/bin:${KN_APP_DIR}/node_modules/.bin:/usr/local/bin:/usr/bin:/bin"
+cd "${KN_APP_DIR}" || exit 1
+start="${KN_APP_START}"
+unset KN_APP_START KN_APP_DIR
+
+case "${start}" in
+	"npm start")  exec npm start ;;
+	"npm run "*)  exec npm run "${start#npm run }" ;;
+	*)            exec node "./${start}" ;;
+esac

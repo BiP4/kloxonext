@@ -1,0 +1,57 @@
+#!/bin/bash
+#
+#    KloxoNext - node, npm and npx of the shells (/usr/local/bin): the version is, in this order,
+#    KN_NODE (KN_NODE=22 npm ci), the .nvmrc / .node-version of the project, the one chosen in the
+#    panel for the account, the default of the server.
+#
+base=/opt/kloxo-dev
+have() { [[ "$1" =~ ^[0-9]+$ && -x "${base}/node/$1/bin/node" ]] ; }
+
+v="${KN_NODE}"
+
+if ! have "${v}" ; then
+	v=''
+	d="$(pwd -P 2>/dev/null)"
+
+	while [[ -n "${d}" ]] ; do
+		for f in .nvmrc .node-version ; do
+			if [[ -f "${d}/${f}" && -r "${d}/${f}" ]] ; then
+				read -r -n 40 want < "${d}/${f}"
+				want="${want#v}" ; want="${want%%.*}"
+
+				if have "${want}" ; then
+					v="${want}"
+				elif [[ "${want}" =~ ^[0-9]+$ ]] ; then
+					echo "Node.js ${want} (${d}/${f}) is not installed on this server; using the default." >&2
+				fi
+
+				break 2
+			fi
+		done
+
+		d="${d%/*}"
+	done
+fi
+
+if [[ -z "${v}" ]] ; then
+	read -r v 2>/dev/null < "${base}/accounts/$(id -un)/node"
+	have "${v}" || v="$(readlink "${base}/node/default")"
+fi
+
+have "${v}" || { echo "Node.js is not installed on this server." >&2 ; exit 127 ; }
+
+bin="${base}/node/${v}/bin"
+name="${0##*/}"
+[[ -x "${bin}/${name}" ]] || { echo "${name} is not part of Node.js ${v}." >&2 ; exit 127 ; }
+
+# npm install -g: the folder of the version is read-only and replaced by an update
+if [[ -z "${NPM_CONFIG_PREFIX}${npm_config_prefix}" ]] && ! grep -qs '^[[:space:]]*prefix[[:space:]]*=' "${HOME}/.npmrc" ; then
+	if [[ "$(id -u)" -eq 0 ]] ; then
+		export NPM_CONFIG_PREFIX=/usr/local
+	else
+		export NPM_CONFIG_PREFIX="${HOME}/.npm-global"
+	fi
+fi
+
+export KN_NODE="${v}" PATH="${bin}:${PATH}"
+exec "${bin}/${name}" "$@"

@@ -166,6 +166,9 @@ class web__ extends lxDriverClass
 
 		self::setCreateConfFile($input);
 
+		// KloxoNext - composer in the folder of the site uses the PHP version of the site
+		KnDev::siteChanged($input['user'], $input['rootpath'], $input['phpselected']);
+
 		$this->setLogfile();
 
 		$st = "/home/kloxo/httpd/default/{$input['domainname']}";

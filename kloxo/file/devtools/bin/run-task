@@ -1,0 +1,22 @@
+#!/bin/bash
+#
+#    KloxoNext - npm / composer started from the panel (kloxo-task-<user>.service), as the user
+#
+log="${HOME}/logs/kloxo-task.log"
+mkdir -p "${HOME}/logs"
+rm -f "${log}"
+exec > "${log}" 2>&1 < /dev/null
+export PATH=/usr/local/bin:/usr/bin:/bin
+mkdir -p "${KN_TASK_DIR}"
+cd "${KN_TASK_DIR}" || exit 1
+tool="$1"
+shift
+printf '$ cd %s\n$ %s' "${KN_TASK_DIR}" "${tool}"
+printf ' %q' "$@"
+echo
+unset KN_TASK_DIR
+"/usr/local/bin/${tool}" "$@"
+rc=$?
+echo
+echo "=== finished, exit ${rc}"
+exit "${rc}"

@@ -337,6 +337,7 @@ if ($login->isAdmin()) {
 	$kn_srv($kn_t("a=show&o=serverweb"), "frm_action=show&{S}frm_o_o[1][class]=serverweb");
 	$kn_srv($kn_t("a=show&o=serverftp"), "frm_action=show&{S}frm_o_o[1][class]=serverftp");
 	$kn_srv($kn_t("a=list&c=phpmodule"), "frm_action=list&{S}frm_o_cname=phpmodule");
+	$kn_srv($kn_k('devtools'), "frm_action=show&{S}frm_o_o[1][class]=devtools");
 
 	$kn_b($kn_k('database'));
 	$kn_a("{$consumedlogin}frm_action=list&frm_o_cname=dbadmin", $kn_t("a=list&c=dbadmin"));
@@ -384,6 +385,23 @@ if (KnClam::anyEnabled()) {
 	} elseif ($kn_client) {
 		$kn_a("frm_action=show&{$clientquery}frm_o_o[1][class]=virusalert", $kn_k('virusalert'));
 	}
+}
+
+// KloxoNext - Node.js and Composer, once installed from Server > Node.js & Composer
+$kn_dev = $kn_client ? new Client(null, 'localhost', $clientid) : $login;
+
+if ($kn_client) {
+	$kn_dev->get();
+}
+
+if (KnDev::enabled($kn_dev, 'node')) {
+	$kn_b($kn_k('other'));
+	$kn_pair($kn_k('nodeapp'), "frm_action=show&{O}nodeapp");
+}
+
+if (KnDev::enabled($kn_dev, 'composer')) {
+	$kn_b($kn_k('other'));
+	$kn_pair($kn_k('phpcomposer'), "frm_action=show&{O}phpcomposer");
 }
 
 // KloxoNext - API tokens of a reseller (the administrator: Security > API Access)

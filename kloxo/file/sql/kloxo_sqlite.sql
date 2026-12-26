@@ -283,6 +283,8 @@ CREATE TABLE "client" (
   "used_q_mysqldb_num" varchar(255) DEFAULT NULL,
   "priv_q_pgsqldb_num" varchar(255) DEFAULT NULL,
   "used_q_pgsqldb_num" varchar(255) DEFAULT NULL,
+  "priv_q_nodeapp_num" varchar(255) DEFAULT NULL,
+  "used_q_nodeapp_num" varchar(255) DEFAULT NULL,
   "priv_q_mssqldb_num" varchar(255) DEFAULT NULL,
   "used_q_mssqldb_num" varchar(255) DEFAULT NULL,
   "priv_q_addondomain_num" varchar(255) DEFAULT NULL,

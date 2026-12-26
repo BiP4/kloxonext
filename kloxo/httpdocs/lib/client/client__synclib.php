@@ -10,6 +10,8 @@ class client__sync extends lxDriverClass {
 		KnApi::forget($this->main->nname);
 		KnClam::forget('account', $this->main->nname);
 		KnClam::forget('account', $this->main->getPathFromName());
+		// before userdel: its applications are services that would start again
+		KnDev::forget($this->main->username);
 
 		// KloxoNext - "-f": with a PHP process of the account still running, userdel refused and the
 		// name could not be used again; what still runs must not pass to the next owner of the uid
@@ -160,7 +162,9 @@ class client__sync extends lxDriverClass {
 	{
 		if ($this->main->isOn('status')) {
 			os_enable_user($this->main->username);
+			KnDev::suspend($this->main->username, false);
 		} else {
+			KnDev::suspend($this->main->username, true);
 			os_kill_process_user($this->main->username);
 			os_disable_user($this->main->username);
 		}

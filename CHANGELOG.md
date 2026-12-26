@@ -2,6 +2,29 @@
 
 All KloxoNext changes over [Kloxo Next Generation](https://github.com/KloxoNGCommunity/kloxo).
 
+## Not released yet
+
+### Node.js and Composer
+- *Server > Node.js & Composer* installs Node.js (22 or newer, several versions) and Composer, for the
+  administrator and the clients. Clients have *Node.js Applications* (programs behind a domain or a path
+  of it, with variables, log, start and stop) and *Composer* (`composer` and `npm` commands without a
+  shell). `node`, `npm`, `npx`, `composer` and `nodeapp` in SSH, in the jailed shell too.
+- Applications run as the user of the account, see only its home folder and have memory and CPU limits.
+  Their number is a limit of the plans and accounts (`nodeapp_num`, 5 for the existing ones).
+- Installer options `--with-nodejs[=24]` and `--with-composer`; command line `sh /script/kn-dev`.
+
+### API
+- The list of the last requests shows which program asked (User-Agent), and tells an address that was only
+  opened, without an account or a command, from a refused login.
+- Removed `apilib.php`, an unused client of the old API that logged in with a password. Nothing else in
+  the panel calls the API.
+
+### Web server
+- Fixed: Lighttpd ended at every reload since 9.2.1, because it may not read the keys of the certificates
+  again, and was started again by systemd. It is now restarted, after a test of its configuration.
+- Fixed: Lighttpd did not serve the files of Let's Encrypt validations (it does not follow the link
+  `/var/run`).
+
 ## 2026-12-26 - version 9.2.2
 
 ### Logs

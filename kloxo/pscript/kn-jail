@@ -18,6 +18,7 @@
 #      kn-jail mount <user>          (re)build /etc and mount everything (idempotent)
 #      kn-jail umount <user>         unmount everything below the jail
 #      kn-jail mount-all             mount the jails of every kloxojail member (boot)
+#      kn-jail refresh               the same without touching what is mounted already
 #      kn-jail status <user>         jailed|full|none
 #
 
@@ -211,6 +212,9 @@ cmd_mount() {
 	# MariaDB socket (EL: /var/lib/mysql/mysql.sock, Ubuntu: /run/mysqld)
 	[ -S /var/lib/mysql/mysql.sock ] && bind_rw /var/lib/mysql/mysql.sock "${j}/var/lib/mysql/mysql.sock"
 	[ -d /run/mysqld ] && bind_rw /run/mysqld "${j}/run/mysqld"
+
+	# the command nodeapp asks the server through this socket (sh /script/kn-dev)
+	[ -d /run/kloxo-dev ] && bind_ro /run/kloxo-dev "${j}/run/kloxo-dev"
 
 	# the user's own home, read-write
 	bind_rw "${home}" "${j}${home}"
@@ -407,6 +411,7 @@ case "$1" in
 	mount)     cmd_mount "$2" ;;
 	umount)    cmd_umount "$2" ;;
 	mount-all) cmd_repair >/dev/null ; cmd_mount_all ;;
+	refresh)   cmd_mount_all ;;
 	repair)    cmd_repair ;;
 	status)    cmd_status "$2" ;;
 	*)         echo "usage: $0 setup|sshd|enable|disable|mount|umount|mount-all|status <user>" ; exit 2 ;;
