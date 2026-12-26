@@ -25,7 +25,8 @@ switch ($do) {
 		$end($err, 'added');
 		break;
 	case 'txt-rm':
-		$end(KnWild::txtRemove($zone, isset($argv[3]) ? $argv[3] : ''), 'removed');
+		KnWild::txtForget($zone, isset($argv[3]) ? $argv[3] : '');
+		$end(null, 'removed');
 		break;
 	case 'request':
 		$err = KnWild::request($zone, 'root');

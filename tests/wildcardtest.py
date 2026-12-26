@@ -107,6 +107,8 @@ tok = sh('sh', '/script/kn-api', 'create', '--name=test wildcard')[1]
 saved = open(ACME + '/account.conf').read()
 hadres = os.path.exists(STATE + 'resolver')
 os.makedirs('/root/wildacme', exist_ok=True)
+CA = STATE + 'acme/ca/127.0.0.1'   # the account at a server that forgets it
+shutil.rmtree(CA, ignore_errors=True)
 srv = subprocess.Popen([sys.executable, os.path.dirname(os.path.abspath(__file__)) + '/acmeserver.py', '14000', '/root/wildacme'])
 udp = socketserver.ThreadingUDPServer(('127.0.0.5', 53), Dns); threading.Thread(target=udp.serve_forever, daemon=True).start()
 try:
@@ -246,7 +248,7 @@ finally:
     wait(lambda: not glob.glob(STATE + 'wildcard/*wild.test*'), 30)
     sh('sh', '/script/kn-api', 'revoke', tok.split('_')[1])
     srv.terminate(); udp.shutdown()
-    shutil.rmtree('/root/wildacme', ignore_errors=True)
+    shutil.rmtree('/root/wildacme', ignore_errors=True); shutil.rmtree(CA, ignore_errors=True)
     if not hadres: os.unlink(STATE + 'resolver')
     os.unlink('/root/knwild.php')
 print('ALL OK' if not bad else '%d FAILED' % bad)

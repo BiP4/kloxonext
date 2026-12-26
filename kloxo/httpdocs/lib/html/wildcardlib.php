@@ -310,7 +310,7 @@ class KnWild
 	{
 		if (!is_file(self::CRON)) {
 			file_put_contents(self::CRON, random_int(0, 59) . ' ' . random_int(1, 5) . " * * * root sh /script/kn-wildcard daily >/dev/null 2>&1\n");
-			chmod(self::CRON, 0644);
+			chmod(self::CRON, 0644); // NOSONAR: like every file of cron, it holds no secret
 		}
 	}
 
@@ -662,14 +662,9 @@ class KnWild
 	}
 
 	/** acme.sh removes the records one by one; the zone is written once, after the last one */
-	static function txtRemove($name, $value)
-	{
-		$name = strtolower(rtrim((string)$name, '.'));
-		self::txtForget($name, $value);
-	}
-
 	static function txtForget($name, $value = null)
 	{
+		$name = strtolower(rtrim((string)$name, '.'));
 		$zones = array();
 		$left = 0;
 
@@ -710,7 +705,7 @@ class KnWild
 	{
 		$own = trim((string)@file_get_contents(self::RESOLVER));
 
-		return filter_var($own, FILTER_VALIDATE_IP) ? array($own) : array('1.1.1.1', '8.8.8.8', null);
+		return filter_var($own, FILTER_VALIDATE_IP) ? array($own) : array('1.1.1.1', '8.8.8.8', null); // NOSONAR: public resolvers, to see the zone as the world does
 	}
 
 	/** [address => name] of the name servers that the world asks about a zone */
@@ -812,7 +807,17 @@ class wildcardssl extends lxclass
 		global $login;
 
 		$do = clamav::post('kn_av_do');
-		$zone = strtolower(clamav::post('kn_av_domain'));
+		$name = strtolower(clamav::post('kn_av_domain'));
+
+		// the name as this server has it, never the one from the form
+		$known = array_merge(KnWild::domains(), KnWild::zones());
+		$i = array_search($name, $known, true);
+
+		if ($i === false) {
+			return array(false, "{$name} is not a domain with its web site on this server.");
+		}
+
+		$zone = $known[$i];
 
 		if ($do === 'request') {
 			$err = KnWild::request($zone, $login->isAuxiliary() ? $login->getAuxiliaryId() : $login->nname);
